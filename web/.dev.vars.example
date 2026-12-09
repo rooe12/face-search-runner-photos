@@ -1,0 +1,8 @@
+# Sao chép file này thành web/.dev.vars khi chạy local với `wrangler pages dev dist`
+QDRANT_URL=https://your-cluster-id.us-east4-0.gcp.cloud.qdrant.io:6333
+QDRANT_API_KEY=your_qdrant_cloud_api_key
+QDRANT_COLLECTION=runner_faces
+AI_EMBED_API_URL=https://your-username-runner-face-embed.hf.space/embed
+# Tùy chọn: nếu bạn đặt API_KEY trên ai-service
+# AI_EMBED_API_KEY=your_optional_shared_secret
+# DEFAULT_ALBUMS=Giai Chay Mua Xuan 2026,Half Marathon Da Nang

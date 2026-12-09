@@ -1,0 +1,30 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+web/.dev.vars
+!web/.dev.vars.example
+
+# Node / Vite / Wrangler
+node_modules/
+dist/
+.wrangler/
+*.tsbuildinfo
+
+# Python / AI Service / Colab Scripts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+.insightface/
+*_processed.jsonl
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
