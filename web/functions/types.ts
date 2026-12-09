@@ -1,17 +1,16 @@
 export interface Env {
-  QDRANT_URL: string;
-  QDRANT_API_KEY: string;
-  QDRANT_COLLECTION?: string;
+  PINECONE_INDEX_HOST: string;
+  PINECONE_API_KEY: string;
   AI_EMBED_API_URL: string;
   AI_EMBED_API_KEY?: string;
   DEFAULT_ALBUMS?: string;
 }
 
-export interface QdrantFacePayload {
+export interface FaceMetadata {
   drive_file_id?: string;
   thumbnail_url?: string;
   album_name?: string;
-  taken_at?: string | null;
+  taken_at?: string;
   face_index?: number;
   det_score?: number;
 }
@@ -23,6 +22,8 @@ export interface SearchResultItem {
   taken_at: string | null;
   album_name: string;
 }
+
+export const PINECONE_API_VERSION = '2024-07';
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -46,5 +47,10 @@ export function jsonResponse(
 }
 
 export function normalizeBaseUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '');
+  const trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
 }

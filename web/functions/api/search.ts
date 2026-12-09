@@ -1,7 +1,8 @@
 import {
   CORS_HEADERS,
   Env,
-  QdrantFacePayload,
+  FaceMetadata,
+  PINECONE_API_VERSION,
   SearchResultItem,
   jsonResponse,
   normalizeBaseUrl,
@@ -11,8 +12,9 @@ const DEFAULT_THRESHOLD = 0.45;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_NAMESPACES_PER_SEARCH = 25;
 const AI_TIMEOUT_MS = 45_000;
-const QDRANT_TIMEOUT_MS = 15_000;
+const PINECONE_TIMEOUT_MS = 15_000;
 
 interface EmbedApiResponse {
   embedding?: number[];
@@ -21,15 +23,20 @@ interface EmbedApiResponse {
   faces_detected?: number;
 }
 
-interface QdrantSearchHit {
-  id: string | number;
-  score: number;
-  payload?: QdrantFacePayload;
+interface PineconeMatch {
+  id: string;
+  score?: number;
+  metadata?: FaceMetadata;
 }
 
-interface QdrantSearchResponse {
-  result?: QdrantSearchHit[];
-  status?: string | { error?: string };
+interface PineconeQueryResponse {
+  matches?: PineconeMatch[];
+  namespace?: string;
+}
+
+interface PineconeStatsResponse {
+  namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
+  totalVectorCount?: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -86,6 +93,82 @@ async function fetchWithTimeout(
   }
 }
 
+async function listActiveNamespaces(
+  pineconeHost: string,
+  pineconeApiKey: string
+): Promise<string[]> {
+  const res = await fetchWithTimeout(
+    `${pineconeHost}/describe_index_stats`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Api-Key': pineconeApiKey,
+        'X-Pinecone-Api-Version': PINECONE_API_VERSION,
+      },
+      body: '{}',
+    },
+    PINECONE_TIMEOUT_MS
+  );
+
+  if (!res.ok) {
+    throw new Error(`PINECONE_STATS_${res.status}`);
+  }
+
+  const data = (await res.json()) as PineconeStatsResponse;
+  const nsMap = data.namespaces ?? {};
+  const entries = Object.entries(nsMap)
+    .filter(([, info]) => (info.vectorCount ?? info.recordCount ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        (b[1].vectorCount ?? b[1].recordCount ?? 0) -
+        (a[1].vectorCount ?? a[1].recordCount ?? 0)
+    )
+    .slice(0, MAX_NAMESPACES_PER_SEARCH)
+    .map(([name]) => name);
+
+  return entries;
+}
+
+async function queryPineconeNamespace(
+  pineconeHost: string,
+  pineconeApiKey: string,
+  namespace: string,
+  vector: number[],
+  topK: number
+): Promise<PineconeMatch[]> {
+  const body: Record<string, unknown> = {
+    vector,
+    topK,
+    includeValues: false,
+    includeMetadata: true,
+  };
+  if (namespace) {
+    body.namespace = namespace;
+  }
+
+  const res = await fetchWithTimeout(
+    `${pineconeHost}/query`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Api-Key': pineconeApiKey,
+        'X-Pinecone-Api-Version': PINECONE_API_VERSION,
+      },
+      body: JSON.stringify(body),
+    },
+    PINECONE_TIMEOUT_MS
+  );
+
+  if (!res.ok) {
+    throw new Error(`PINECONE_QUERY_${res.status}`);
+  }
+
+  const json = (await res.json()) as PineconeQueryResponse;
+  return Array.isArray(json.matches) ? json.matches : [];
+}
+
 export const onRequestOptions: PagesFunction<Env> = async () => {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 };
@@ -93,16 +176,17 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
 
-  const qdrantUrl = env.QDRANT_URL ? normalizeBaseUrl(env.QDRANT_URL) : '';
-  const qdrantApiKey = env.QDRANT_API_KEY?.trim() || '';
-  const qdrantCollection = env.QDRANT_COLLECTION?.trim() || 'runner_faces';
+  const pineconeHost = env.PINECONE_INDEX_HOST
+    ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
+    : '';
+  const pineconeApiKey = env.PINECONE_API_KEY?.trim() || '';
   const aiEmbedApiUrl = env.AI_EMBED_API_URL?.trim() || '';
 
-  if (!qdrantUrl || !qdrantApiKey || !aiEmbedApiUrl) {
+  if (!pineconeHost || !pineconeApiKey || !aiEmbedApiUrl) {
     return jsonResponse(
       {
         error:
-          'Hệ thống chưa được cấu hình đủ biến môi trường (QDRANT_URL, QDRANT_API_KEY, AI_EMBED_API_URL).',
+          'Hệ thống chưa được cấu hình đủ biến môi trường (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL).',
         code: 'MISSING_ENV',
       },
       500
@@ -259,78 +343,67 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
   }
 
-  // 2. Truy vấn Qdrant Cloud REST API bằng Cosine Similarity
+  // 2. Truy vấn Pinecone Serverless REST API bằng Cosine Similarity
   const overFetchLimit = Math.min(limit * 3, 200);
-  const qdrantPayload: Record<string, unknown> = {
-    vector: embedding,
-    limit: overFetchLimit,
-    score_threshold: threshold,
-    with_payload: true,
-    with_vector: false,
-  };
-
-  if (album && album.toLowerCase() !== 'all') {
-    qdrantPayload.filter = {
-      must: [
-        {
-          key: 'album_name',
-          match: { value: album },
-        },
-      ],
-    };
-  }
 
   try {
-    const qdrantRes = await fetchWithTimeout(
-      `${qdrantUrl}/collections/${encodeURIComponent(qdrantCollection)}/points/search`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': qdrantApiKey,
-        },
-        body: JSON.stringify(qdrantPayload),
-      },
-      QDRANT_TIMEOUT_MS
-    );
+    let targetNamespaces: string[];
 
-    const qdrantJson = (await qdrantRes.json().catch(() => ({}))) as QdrantSearchResponse;
-
-    if (!qdrantRes.ok) {
-      return jsonResponse(
-        {
-          error: 'Không thể tìm kiếm trong kho vector Qdrant Cloud. Hãy kiểm tra collection và API key.',
-          code: 'QDRANT_ERROR',
-          upstream_status: qdrantRes.status,
-        },
-        502
-      );
+    if (album && album.toLowerCase() !== 'all') {
+      targetNamespaces = [album];
+    } else {
+      targetNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
+      if (targetNamespaces.length === 0) {
+        return jsonResponse({
+          count: 0,
+          threshold,
+          album: 'all',
+          results: [],
+        });
+      }
     }
 
-    const hits = Array.isArray(qdrantJson.result) ? qdrantJson.result : [];
+    const perNamespaceTopK =
+      targetNamespaces.length === 1
+        ? overFetchLimit
+        : Math.max(40, Math.ceil(overFetchLimit / Math.min(targetNamespaces.length, 4)));
 
-    // 3. Nhóm & loại bỏ trùng lặp theo drive_file_id, giữ điểm score cao nhất
+    const batches = await Promise.all(
+      targetNamespaces.map((ns) =>
+        queryPineconeNamespace(pineconeHost, pineconeApiKey, ns, embedding, perNamespaceTopK)
+      )
+    );
+
+    const allMatches = batches.flat();
+
+    // 3. Lọc theo ngưỡng threshold + nhóm/loại bỏ trùng lặp theo drive_file_id
     const dedupedByFileId = new Map<string, SearchResultItem>();
 
-    for (const hit of hits) {
-      const payload = hit.payload || {};
-      const driveFileId = payload.drive_file_id?.trim();
-      const thumbnailUrl = payload.thumbnail_url?.trim();
+    for (const match of allMatches) {
+      const score = typeof match.score === 'number' ? match.score : 0;
+      if (score < threshold) {
+        continue;
+      }
+
+      const meta = match.metadata || {};
+      const driveFileId = meta.drive_file_id?.trim();
+      const thumbnailUrl = meta.thumbnail_url?.trim();
 
       if (!driveFileId || !thumbnailUrl) {
         continue;
       }
 
-      const roundedScore = Math.round(hit.score * 10000) / 10000;
+      const roundedScore = Math.round(score * 10000) / 10000;
       const existing = dedupedByFileId.get(driveFileId);
+      const takenAt = meta.taken_at && meta.taken_at.trim() !== '' ? meta.taken_at.trim() : null;
 
       if (!existing || roundedScore > existing.score) {
         dedupedByFileId.set(driveFileId, {
           drive_file_id: driveFileId,
           thumbnail_url: thumbnailUrl,
           score: roundedScore,
-          taken_at: payload.taken_at ?? null,
-          album_name: payload.album_name?.trim() || 'Chưa phân loại',
+          taken_at: takenAt,
+          album_name: meta.album_name?.trim() || 'Chưa phân loại',
         });
       }
     }
@@ -350,9 +423,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return jsonResponse(
       {
         error: isAbort
-          ? 'Truy vấn kho ảnh bị quá thời gian. Vui lòng thử lại.'
-          : 'Không thể kết nối tới Qdrant Cloud.',
-        code: isAbort ? 'QDRANT_TIMEOUT' : 'QDRANT_UNREACHABLE',
+          ? 'Truy vấn kho ảnh Pinecone bị quá thời gian. Vui lòng thử lại.'
+          : 'Không thể tìm kiếm trong Pinecone. Hãy kiểm tra PINECONE_INDEX_HOST và PINECONE_API_KEY.',
+        code: isAbort ? 'PINECONE_TIMEOUT' : 'PINECONE_ERROR',
       },
       isAbort ? 504 : 502
     );

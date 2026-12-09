@@ -7,11 +7,12 @@ Chức năng:
   2. Dùng InsightFace (buffalo_l) phát hiện toàn bộ khuôn mặt & trích xuất vector 512 chiều.
   3. Đọc thời gian chụp EXIF (taken_at).
   4. Tạo thumbnail WebP (cạnh dài tối đa 600px, chất lượng 80%) và upload lên Cloudflare R2.
-  5. Upsert vector + payload lên Qdrant Cloud (tự tạo collection & payload index).
+  5. Tự động tạo index Pinecone Serverless (512-dim, Cosine, AWS us-east-1 miễn phí)
+     và upsert vector + metadata theo namespace = album_name.
   6. Ghi log checkpoint JSONL giúp chạy tiếp (resume) ngay khi Colab bị ngắt kết nối.
 
 Chạy trên Google Colab:
-  - Hoặc mở trực tiếp notebook `scripts/colab_indexer.ipynb`
+  - Mở trực tiếp notebook `scripts/colab_indexer.ipynb`
   - Hoặc chạy CLI: python scripts/colab_indexer.py --help
 """
 
@@ -26,7 +27,6 @@ import re
 import sys
 import time
 import unicodedata
-import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,8 +42,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 from insightface.app import FaceAnalysis
 from PIL import ExifTags, Image, ImageOps
-from qdrant_client import QdrantClient
-from qdrant_client.http import models as qmodels
+from pinecone import Pinecone, ServerlessSpec
 from tqdm import tqdm
 
 logging.basicConfig(
@@ -77,10 +76,12 @@ class IndexerConfig:
     r2_bucket_name: str = ""
     r2_public_url: str = ""
 
-    # Qdrant Cloud
-    qdrant_url: str = ""
-    qdrant_api_key: str = ""
-    qdrant_collection: str = "runner_faces"
+    # Pinecone Serverless (Starter Free: 2GB, AWS us-east-1)
+    pinecone_api_key: str = ""
+    pinecone_index_name: str = "runner-faces"
+    pinecone_index_host: str = ""
+    pinecone_cloud: str = "aws"
+    pinecone_region: str = "us-east-1"
 
     # Model & xử lý ảnh
     model_name: str = "buffalo_l"
@@ -89,7 +90,7 @@ class IndexerConfig:
     min_face_px: int = 24
     thumb_max_edge: int = 600
     thumb_quality: int = 80
-    qdrant_batch_size: int = 64
+    pinecone_batch_size: int = 100
 
     # Checkpoint log (lưu ngay trên Drive để giữ lại sau khi ngắt Colab)
     checkpoint_log_path: str = ""
@@ -267,12 +268,11 @@ def read_image_bytes(
     return buffer.getvalue()
 
 
-def extract_taken_at(pil_img: Image.Image, fallback_iso: Optional[str] = None) -> Optional[str]:
-    """Đọc thời gian chụp EXIF chuẩn hóa sang ISO-8601 (YYYY-MM-DDTHH:MM:SS)."""
+def extract_taken_at(pil_img: Image.Image, fallback_iso: Optional[str] = None) -> str:
+    """Đọc thời gian chụp EXIF chuẩn hóa sang ISO-8601 (trả '' nếu không có vì Pinecone không nhận null)."""
     try:
         exif = pil_img.getexif()
         if exif:
-            # Một số máy ảnh lưu DateTimeOriginal trong ExifOffset IFD (0x8769)
             exif_ifd = exif.get_ifd(0x8769) if hasattr(exif, "get_ifd") else {}
             for tag_id in EXIF_DATETIME_TAGS:
                 if tag_id is None:
@@ -291,7 +291,7 @@ def extract_taken_at(pil_img: Image.Image, fallback_iso: Optional[str] = None) -
 
     if fallback_iso:
         return fallback_iso.replace("Z", "")[:19]
-    return None
+    return ""
 
 
 def make_webp_thumbnail(pil_img: Image.Image, max_edge: int = 600, quality: int = 80) -> bytes:
@@ -317,26 +317,43 @@ def build_r2_client(cfg: IndexerConfig):
     )
 
 
-def ensure_qdrant_collection(client: QdrantClient, collection_name: str) -> None:
-    """Tạo Qdrant collection 512 chiều Cosine và payload index cho album_name nếu chưa có."""
-    existing = [c.name for c in client.get_collections().collections]
-    if collection_name not in existing:
-        logger.info("Đang tạo Qdrant collection '%s' (512-dim, Cosine)...", collection_name)
-        client.create_collection(
-            collection_name=collection_name,
-            vectors_config=qmodels.VectorParams(size=512, distance=qmodels.Distance.COSINE),
-        )
+def ensure_pinecone_index(cfg: IndexerConfig):
+    """Kết nối hoặc tự động tạo index Pinecone Serverless 512-dim Cosine (AWS us-east-1 miễn phí)."""
+    pc = Pinecone(api_key=cfg.pinecone_api_key)
 
-    # Tạo payload index để lọc album và facet trên Qdrant Cloud cực nhanh
-    for field_name in ("album_name", "drive_file_id"):
-        try:
-            client.create_payload_index(
-                collection_name=collection_name,
-                field_name=field_name,
-                field_schema=qmodels.PayloadSchemaType.KEYWORD,
-            )
-        except Exception as exc:
-            logger.debug("Payload index '%s' info: %s", field_name, exc)
+    if cfg.pinecone_index_host.strip():
+        host = cfg.pinecone_index_host.strip()
+        if not host.startswith("https://"):
+            host = f"https://{host}"
+        logger.info("Kết nối Pinecone index qua host: %s", host)
+        return pc.Index(host=host), host
+
+    index_name = cfg.pinecone_index_name.strip().lower()
+    if not pc.has_index(index_name):
+        logger.info(
+            "Đang tạo mới Pinecone Serverless index '%s' (512-dim, cosine, %s/%s)...",
+            index_name,
+            cfg.pinecone_cloud,
+            cfg.pinecone_region,
+        )
+        pc.create_index(
+            name=index_name,
+            dimension=512,
+            metric="cosine",
+            spec=ServerlessSpec(cloud=cfg.pinecone_cloud, region=cfg.pinecone_region),
+        )
+        # Đợi index sẵn sàng (thường mất 5–15 giây)
+        for _ in range(30):
+            desc = pc.describe_index(index_name)
+            if getattr(desc, "status", None) and desc.status.get("ready"):
+                break
+            time.sleep(2)
+
+    desc = pc.describe_index(index_name)
+    raw_host = desc.host
+    full_host = raw_host if raw_host.startswith("https://") else f"https://{raw_host}"
+    logger.info("Pinecone index '%s' đã sẵn sàng! PINECONE_INDEX_HOST = %s", index_name, full_host)
+    return pc.Index(host=full_host), full_host
 
 
 def load_checkpoint(log_path: Path, retry_errors: bool = False) -> Set[str]:
@@ -389,8 +406,8 @@ def init_insightface(cfg: IndexerConfig) -> FaceAnalysis:
     return app
 
 
-def make_point_id(drive_file_id: str, face_index: int) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"gdrive://{drive_file_id}#face-{face_index}"))
+def make_vector_id(drive_file_id: str, face_index: int) -> str:
+    return f"{drive_file_id}:{face_index}"
 
 
 def validate_config(cfg: IndexerConfig) -> None:
@@ -407,15 +424,15 @@ def validate_config(cfg: IndexerConfig) -> None:
         missing.append("R2_BUCKET_NAME")
     if not cfg.r2_public_url:
         missing.append("R2_PUBLIC_URL")
-    if not cfg.qdrant_url:
-        missing.append("QDRANT_URL")
-    if not cfg.qdrant_api_key:
-        missing.append("QDRANT_API_KEY")
+    if not cfg.pinecone_api_key:
+        missing.append("PINECONE_API_KEY")
+    if not cfg.pinecone_index_name and not cfg.pinecone_index_host:
+        missing.append("PINECONE_INDEX_NAME hoặc PINECONE_INDEX_HOST")
     if missing:
         raise ValueError("Thiếu biến cấu hình bắt buộc: " + ", ".join(missing))
 
 
-def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
+def run_indexing(cfg: IndexerConfig) -> Dict[str, object]:
     validate_config(cfg)
     start_ts = time.time()
 
@@ -430,7 +447,6 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
     if cfg.drive_folder_id:
         folder_id = cfg.drive_folder_id.strip()
         if cfg.drive_folder_path:
-            # Nếu user truyền cả path để đọc nhanh qua mount
             _, base_rel_from_mydrive = resolve_folder_id_by_path(
                 drive_service, cfg.drive_folder_path
             )
@@ -462,6 +478,8 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
         len(pending_files),
     )
 
+    pinecone_index, pinecone_host = ensure_pinecone_index(cfg)
+
     if not pending_files:
         logger.info("Toàn bộ ảnh trong thư mục đã được index xong!")
         return {
@@ -471,40 +489,36 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
             "indexed_faces": 0,
             "no_face": 0,
             "errors": 0,
+            "pinecone_index_host": pinecone_host,
         }
 
     face_app = init_insightface(cfg)
     r2_client = build_r2_client(cfg)
     r2_public_base = cfg.r2_public_url.rstrip("/")
 
-    qdrant_client = QdrantClient(url=cfg.qdrant_url, api_key=cfg.qdrant_api_key, timeout=30.0)
-    ensure_qdrant_collection(qdrant_client, cfg.qdrant_collection)
-
-    stats = {
+    stats: Dict[str, object] = {
         "total_files": len(all_files),
         "skipped": len(processed_ids),
         "indexed_photos": 0,
         "indexed_faces": 0,
         "no_face": 0,
         "errors": 0,
+        "pinecone_index_host": pinecone_host,
     }
 
-    pending_points: List[qmodels.PointStruct] = []
+    pending_vectors: List[Dict] = []
     pending_log_records: List[Dict] = []
+    namespace = cfg.album_name.strip() or "default"
 
     def flush_batch() -> None:
-        if pending_points:
-            qdrant_client.upsert(
-                collection_name=cfg.qdrant_collection,
-                points=pending_points,
-                wait=True,
-            )
-            pending_points.clear()
+        if pending_vectors:
+            pinecone_index.upsert(vectors=pending_vectors, namespace=namespace)
+            pending_vectors.clear()
         for rec in pending_log_records:
             append_checkpoint(log_path, rec)
         pending_log_records.clear()
 
-    progress = tqdm(pending_files, desc=f"Indexing [{cfg.album_name}]", unit="ảnh")
+    progress = tqdm(pending_files, desc=f"Indexing [{namespace}]", unit="ảnh")
 
     for item in progress:
         try:
@@ -512,7 +526,6 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
             pil_raw = Image.open(io.BytesIO(raw_bytes))
             taken_at = extract_taken_at(pil_raw, fallback_iso=item.created_time)
 
-            # Tự động xoay ảnh đúng chiều EXIF trước khi detect mặt và tạo thumbnail
             pil_upright = ImageOps.exif_transpose(pil_raw)
             if pil_upright.mode != "RGB":
                 pil_upright = pil_upright.convert("RGB")
@@ -520,7 +533,6 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
             bgr_img = cv2.cvtColor(np.asarray(pil_upright, dtype=np.uint8), cv2.COLOR_RGB2BGR)
             faces = face_app.get(bgr_img)
 
-            # Lọc các khuôn mặt đạt ngưỡng chất lượng & kích thước tối thiểu
             valid_faces = []
             for face in faces:
                 det_score = float(getattr(face, "det_score", 0.0))
@@ -532,7 +544,7 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
                 valid_faces.append(face)
 
             if not valid_faces:
-                stats["no_face"] += 1
+                stats["no_face"] = int(stats["no_face"]) + 1
                 if not cfg.skip_no_face_thumbnail:
                     thumb_bytes = make_webp_thumbnail(
                         pil_upright, cfg.thumb_max_edge, cfg.thumb_quality
@@ -577,23 +589,25 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
                     norm = float(np.linalg.norm(vec))
                     normed = vec / norm if norm > 0 else vec
 
-                pending_points.append(
-                    qmodels.PointStruct(
-                        id=make_point_id(item.file_id, face_idx),
-                        vector=[float(x) for x in normed.tolist()],
-                        payload={
-                            "drive_file_id": item.file_id,
-                            "thumbnail_url": thumbnail_url,
-                            "album_name": cfg.album_name,
-                            "taken_at": taken_at,
-                            "face_index": face_idx,
-                            "det_score": round(float(face.det_score), 4),
-                        },
-                    )
+                metadata = {
+                    "drive_file_id": item.file_id,
+                    "thumbnail_url": thumbnail_url,
+                    "album_name": namespace,
+                    "taken_at": taken_at,
+                    "face_index": face_idx,
+                    "det_score": round(float(face.det_score), 4),
+                }
+
+                pending_vectors.append(
+                    {
+                        "id": make_vector_id(item.file_id, face_idx),
+                        "values": [float(x) for x in normed.tolist()],
+                        "metadata": metadata,
+                    }
                 )
 
-            stats["indexed_photos"] += 1
-            stats["indexed_faces"] += len(valid_faces)
+            stats["indexed_photos"] = int(stats["indexed_photos"]) + 1
+            stats["indexed_faces"] = int(stats["indexed_faces"]) + len(valid_faces)
             pending_log_records.append(
                 {
                     "drive_file_id": item.file_id,
@@ -606,7 +620,7 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
                 }
             )
 
-            if len(pending_points) >= cfg.qdrant_batch_size:
+            if len(pending_vectors) >= cfg.pinecone_batch_size:
                 flush_batch()
 
             progress.set_postfix(
@@ -616,7 +630,7 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
             )
 
         except Exception as exc:
-            stats["errors"] += 1
+            stats["errors"] = int(stats["errors"]) + 1
             logger.warning("Lỗi xử lý ảnh %s (%s): %s", item.name, item.file_id, exc)
             append_checkpoint(
                 log_path,
@@ -629,7 +643,6 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
                 },
             )
 
-    # Flush phần còn lại ở cuối batch
     flush_batch()
 
     elapsed = time.time() - start_ts
@@ -641,13 +654,14 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, int]:
         stats["no_face"],
         stats["errors"],
     )
+    logger.info("Hãy điền giá trị này vào Cloudflare Secret PINECONE_INDEX_HOST: %s", pinecone_host)
     return stats
 
 
 def parse_args() -> IndexerConfig:
     load_dotenv()
     parser = argparse.ArgumentParser(
-        description="Quét ảnh chạy bộ trên Google Drive, trích xuất InsightFace và nạp lên R2 + Qdrant."
+        description="Quét ảnh chạy bộ trên Google Drive, trích xuất InsightFace và nạp lên R2 + Pinecone."
     )
     parser.add_argument(
         "--drive-folder-path",
@@ -662,18 +676,18 @@ def parse_args() -> IndexerConfig:
     parser.add_argument(
         "--album-name",
         default=os.getenv("ALBUM_NAME", "Giai Chay 2026"),
-        help="Tên giải chạy / album hiển thị trên web",
+        help="Tên giải chạy / album hiển thị trên web (cũng là namespace trên Pinecone)",
     )
     parser.add_argument("--r2-account-id", default=os.getenv("R2_ACCOUNT_ID", ""))
     parser.add_argument("--r2-access-key-id", default=os.getenv("R2_ACCESS_KEY_ID", ""))
     parser.add_argument("--r2-secret-access-key", default=os.getenv("R2_SECRET_ACCESS_KEY", ""))
     parser.add_argument("--r2-bucket-name", default=os.getenv("R2_BUCKET_NAME", ""))
     parser.add_argument("--r2-public-url", default=os.getenv("R2_PUBLIC_URL", ""))
-    parser.add_argument("--qdrant-url", default=os.getenv("QDRANT_URL", ""))
-    parser.add_argument("--qdrant-api-key", default=os.getenv("QDRANT_API_KEY", ""))
+    parser.add_argument("--pinecone-api-key", default=os.getenv("PINECONE_API_KEY", ""))
     parser.add_argument(
-        "--qdrant-collection", default=os.getenv("QDRANT_COLLECTION", "runner_faces")
+        "--pinecone-index-name", default=os.getenv("PINECONE_INDEX_NAME", "runner-faces")
     )
+    parser.add_argument("--pinecone-index-host", default=os.getenv("PINECONE_INDEX_HOST", ""))
     parser.add_argument(
         "--checkpoint-log",
         default=os.getenv("CHECKPOINT_LOG_PATH", ""),
@@ -695,9 +709,9 @@ def parse_args() -> IndexerConfig:
         r2_secret_access_key=args.r2_secret_access_key,
         r2_bucket_name=args.r2_bucket_name,
         r2_public_url=args.r2_public_url,
-        qdrant_url=args.qdrant_url,
-        qdrant_api_key=args.qdrant_api_key,
-        qdrant_collection=args.qdrant_collection,
+        pinecone_api_key=args.pinecone_api_key,
+        pinecone_index_name=args.pinecone_index_name,
+        pinecone_index_host=args.pinecone_index_host,
         checkpoint_log_path=args.checkpoint_log,
         retry_errors=args.retry_errors,
     )
