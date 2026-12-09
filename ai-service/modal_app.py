@@ -28,7 +28,8 @@ image = (
     )
     .run_commands(
         "python -c \"from insightface.app import FaceAnalysis; "
-        "app = FaceAnalysis(name='buffalo_l', root='/root/.insightface', providers=['CPUExecutionProvider']); "
+        "app = FaceAnalysis(name='buffalo_l', root='/root/.insightface', "
+        "allowed_modules=['detection', 'recognition'], providers=['CPUExecutionProvider']); "
         "app.prepare(ctx_id=-1, det_size=(640, 640))\""
     )
     .add_local_file("app.py", remote_path="/root/app.py")

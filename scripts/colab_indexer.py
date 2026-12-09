@@ -401,7 +401,11 @@ def init_insightface(cfg: IndexerConfig) -> FaceAnalysis:
         use_gpu,
         providers,
     )
-    app = FaceAnalysis(name=cfg.model_name, providers=providers)
+    app = FaceAnalysis(
+        name=cfg.model_name,
+        allowed_modules=["detection", "recognition"],
+        providers=providers,
+    )
     app.prepare(ctx_id=ctx_id, det_size=(cfg.det_size, cfg.det_size))
     return app
 

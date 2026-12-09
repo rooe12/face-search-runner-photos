@@ -35,7 +35,12 @@ def load_face_analyzer() -> FaceAnalysis:
     )
     ctx_id = 0 if "CUDAExecutionProvider" in providers else -1
     logger.info("Loading InsightFace model '%s' with providers=%s", MODEL_NAME, providers)
-    analyzer = FaceAnalysis(name=MODEL_NAME, root=MODEL_ROOT, providers=providers)
+    analyzer = FaceAnalysis(
+        name=MODEL_NAME,
+        root=MODEL_ROOT,
+        allowed_modules=["detection", "recognition"],
+        providers=providers,
+    )
     analyzer.prepare(ctx_id=ctx_id, det_size=(DET_SIZE, DET_SIZE))
     logger.info("InsightFace model '%s' ready.", MODEL_NAME)
     return analyzer

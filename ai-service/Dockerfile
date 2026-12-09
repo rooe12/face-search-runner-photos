@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # Tải sẵn bộ model InsightFace buffalo_l ngay khi build Docker để khởi động nhanh (tránh timeout cold-start)
-RUN python -c "from insightface.app import FaceAnalysis; app = FaceAnalysis(name='buffalo_l', root='/home/user/.insightface', providers=['CPUExecutionProvider']); app.prepare(ctx_id=-1, det_size=(640, 640))"
+RUN python -c "from insightface.app import FaceAnalysis; app = FaceAnalysis(name='buffalo_l', root='/home/user/.insightface', allowed_modules=['detection', 'recognition'], providers=['CPUExecutionProvider']); app.prepare(ctx_id=-1, det_size=(640, 640))"
 
 COPY --chown=user:user app.py ./app.py
 
