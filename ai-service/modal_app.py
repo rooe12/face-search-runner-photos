@@ -35,10 +35,10 @@ image = (
     .add_local_file("app.py", remote_path="/root/app.py")
 )
 
-modal_app = modal.App(name=APP_NAME, image=image)
+app = modal.App(name=APP_NAME, image=image)
 
 
-@modal_app.function(
+@app.function(
     cpu=2.0,
     memory=2048,
     scaledown_window=120,
@@ -50,6 +50,6 @@ def fastapi_app():
 
     if "/root" not in sys.path:
         sys.path.insert(0, "/root")
-    from app import app
+    from app import app as web_app
 
-    return app
+    return web_app
