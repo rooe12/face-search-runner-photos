@@ -1,25 +1,19 @@
+import { Env, jsonResponse } from '../types';
 import {
-  CORS_HEADERS,
-  Env,
-  PINECONE_API_VERSION,
-  jsonResponse,
-  normalizeBaseUrl,
-} from '../types';
-import {
-  AlbumAccessMeta,
   AlbumVisibility,
   getAlbumAccessMap,
   getAppSettings,
   resolvePublicCoverUrl,
-  timingSafeEqualStr,
 } from '../lib/db';
-import { SessionUser, getAuthenticatedUser } from '../lib/auth';
+import { getAuthenticatedUser } from '../lib/auth';
+import {
+  canViewPrivateAlbum,
+  isAdminOrOwner,
+  isValidUnlistedKey,
+} from '../lib/access';
+import { fetchPineconeStats } from '../lib/pinecone';
 
-interface PineconeStatsResponse {
-  namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
-}
-
-export interface AlbumSummary {
+interface AlbumSummary {
   name: string;
   display_name?: string;
   event_date?: string;
@@ -39,23 +33,6 @@ function parseDefaultAlbums(raw?: string): AlbumSummary[] {
     .map((name) => ({ name, display_name: name, visibility: 'public' as const }));
 }
 
-function canViewPrivateAlbum(meta: AlbumAccessMeta, user: SessionUser | null): boolean {
-  if (!user) return false;
-  if (meta.private_scope === 'owner_only') {
-    return user.role === 'super_admin' || user.username === meta.created_by;
-  }
-  return true;
-}
-
-function isAdminOrOwner(meta: AlbumAccessMeta, user: SessionUser | null): boolean {
-  if (!user) return false;
-  return user.role === 'super_admin' || user.username === meta.created_by;
-}
-
-export const onRequestOptions: PagesFunction<Env> = async () => {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
-};
-
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -63,10 +40,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const requestedKey = (url.searchParams.get('key') || '').trim();
 
   const fallbackAlbums = parseDefaultAlbums(env.DEFAULT_ALBUMS);
-  const [settings, accessMap, sessionUser] = await Promise.all([
+  const [settings, accessMap, sessionUser, pcStats] = await Promise.all([
     getAppSettings(env.ADMIN_DB),
     getAlbumAccessMap(env.ADMIN_DB),
     getAuthenticatedUser(request, env).catch(() => null),
+    fetchPineconeStats(env),
   ]);
 
   const viewer = sessionUser
@@ -77,44 +55,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     : null;
 
-  const pineconeHost = env.PINECONE_INDEX_HOST
-    ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
-    : '';
-  const pineconeApiKey = env.PINECONE_API_KEY?.trim() || '';
-
-  const namespaceCounts = new Map<string, number>();
-  let source = 'fallback';
-
-  if (pineconeHost && pineconeApiKey) {
-    try {
-      const res = await fetch(`${pineconeHost}/describe_index_stats`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Api-Key': pineconeApiKey,
-          'X-Pinecone-Api-Version': PINECONE_API_VERSION,
-        },
-        body: '{}',
-      });
-
-      if (res.ok) {
-        const json = (await res.json()) as PineconeStatsResponse;
-        const nsMap = json.namespaces ?? {};
-        for (const [rawName, info] of Object.entries(nsMap)) {
-          const name = rawName.trim();
-          const count = info.vectorCount ?? info.recordCount ?? 0;
-          if (name && count > 0) {
-            namespaceCounts.set(name, count);
-          }
-        }
-        if (namespaceCounts.size > 0) {
-          source = 'pinecone_namespaces';
-        }
-      }
-    } catch {
-      // Giữ fallback
-    }
-  }
+  const namespaceCounts = new Map<string, number>(Object.entries(pcStats.namespaces));
+  const source = namespaceCounts.size > 0 ? 'pinecone_namespaces' : 'fallback';
 
   // Lọc danh sách giải được phép hiển thị cho người dùng hiện tại
   const rawList: Array<{ name: string; count?: number }> =
@@ -122,7 +64,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
       : fallbackAlbums;
 
-  const visibleWithMeta: Array<{ item: AlbumSummary; id: number; eventDate: string; pinned: boolean }> = [];
+  const visibleWithMeta: Array<{
+    item: AlbumSummary;
+    id: number;
+    eventDate: string;
+    pinned: boolean;
+  }> = [];
+
   for (const item of rawList) {
     const meta = accessMap.get(item.name);
     const coverUrl = meta
@@ -189,10 +137,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const label = meta.display_name || meta.album_name;
       if (meta.visibility === 'unlisted') {
         const staffBypass = isAdminOrOwner(meta, sessionUser);
-        const keyValid =
-          Boolean(requestedKey) &&
-          Boolean(meta.access_token) &&
-          timingSafeEqualStr(requestedKey, meta.access_token);
+        const keyValid = isValidUnlistedKey(meta, requestedKey);
 
         if (staffBypass || keyValid) {
           unlockedAlbum = {

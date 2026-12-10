@@ -1,4 +1,5 @@
 import base64
+import hmac
 import io
 import logging
 import os
@@ -65,7 +66,7 @@ ALLOWED_ORIGINS = [
 app = FastAPI(
     title="RunROOE Face Embedding Service",
     description="Trích xuất vector khuôn mặt 512 chiều từ ảnh selfie bằng InsightFace (buffalo_l).",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -74,7 +75,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 
@@ -132,7 +133,7 @@ async def health():
 async def embed_face(request: Request):
     if API_KEY:
         provided = request.headers.get("X-API-Key", "").strip()
-        if provided != API_KEY:
+        if not provided or not hmac.compare_digest(provided, API_KEY):
             raise HTTPException(status_code=401, detail="Invalid API key.")
 
     if face_analyzer is None:
@@ -181,7 +182,7 @@ async def embed_face(request: Request):
         * max(0.0, float(f.bbox[3] - f.bbox[1])),
     )
 
-    # Dùng normed_embedding (đã chuẩn hóa L2, phù hợp trực tiếp cho Cosine similarity trên Qdrant)
+    # Dùng normed_embedding (đã chuẩn hóa L2, phù hợp trực tiếp cho Cosine similarity trên Pinecone)
     normed = getattr(largest_face, "normed_embedding", None)
     if normed is None:
         vec = np.asarray(largest_face.embedding, dtype=np.float32)

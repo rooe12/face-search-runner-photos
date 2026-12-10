@@ -40,7 +40,7 @@ export interface SearchResultItem {
 export const PINECONE_API_VERSION = '2024-07';
 export const DEFAULT_PUBLIC_APP_URL = 'https://photo.1a.com.vn';
 
-export const CORS_HEADERS: Record<string, string> = {
+const CORS_BASE_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Secret',
 };
@@ -54,7 +54,16 @@ export function normalizeBaseUrl(url: string): string {
   return `https://${trimmed}`;
 }
 
-export function isAllowedOrigin(origin: string, env: Env): boolean {
+export function isLocalRequest(request: Request): boolean {
+  try {
+    const host = new URL(request.url).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedOrigin(origin: string, env: Env, request?: Request): boolean {
   if (!origin) return false;
 
   const explicit = (env.ALLOWED_ORIGINS || 'https://photo.1a.com.vn,https://1a.com.vn')
@@ -71,7 +80,7 @@ export function isAllowedOrigin(origin: string, env: Env): boolean {
     if (parsed.protocol === 'https:' && (host === '1a.com.vn' || host.endsWith('.1a.com.vn'))) {
       return true;
     }
-    // Cho phép domain pages.dev khi chưa bật redirect cứng và localhost khi dev
+    // Cho phép domain pages.dev khi chưa bật redirect cứng
     if (
       parsed.protocol === 'https:' &&
       env.CANONICAL_REDIRECT !== 'true' &&
@@ -79,7 +88,8 @@ export function isAllowedOrigin(origin: string, env: Env): boolean {
     ) {
       return true;
     }
-    if (host === 'localhost' || host === '127.0.0.1') {
+    // Chỉ cho phép localhost/127.0.0.1 khi bản thân server cũng đang chạy ở local dev
+    if ((host === 'localhost' || host === '127.0.0.1') && request && isLocalRequest(request)) {
       return true;
     }
   } catch {
@@ -92,11 +102,11 @@ export function isAllowedOrigin(origin: string, env: Env): boolean {
 export function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get('Origin')?.trim() || '';
   const headers: Record<string, string> = {
-    ...CORS_HEADERS,
+    ...CORS_BASE_HEADERS,
     Vary: 'Origin',
   };
 
-  if (origin && isAllowedOrigin(origin, env)) {
+  if (origin && isAllowedOrigin(origin, env, request)) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Credentials'] = 'true';
   }
@@ -108,7 +118,6 @@ export function resolveCallbackOrigin(request: Request, env: Env): string {
   const reqOrigin = new URL(request.url).origin;
   const publicUrl = normalizeBaseUrl(env.PUBLIC_APP_URL || DEFAULT_PUBLIC_APP_URL);
 
-  // Khi đã bật redirect cứng hoặc request vốn đã đến từ tên miền chính -> ghim về PUBLIC_APP_URL
   if (env.CANONICAL_REDIRECT === 'true' || reqOrigin === publicUrl) {
     return publicUrl;
   }
@@ -124,8 +133,31 @@ export function jsonResponse(
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS,
       ...extraHeaders,
     },
   });
+}
+
+export function errorResponse(
+  error: string,
+  status = 400,
+  code?: string,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return jsonResponse(code ? { error, code } : { error }, status, extraHeaders);
+}
+
+export async function parseJsonBody<T>(
+  request: Request,
+  invalidMessage = 'Dữ liệu JSON không hợp lệ.'
+): Promise<{ data: T } | { error: Response }> {
+  try {
+    const data = (await request.json()) as T;
+    if (!data || typeof data !== 'object') {
+      return { error: errorResponse(invalidMessage, 400, 'INVALID_JSON') };
+    }
+    return { data };
+  } catch {
+    return { error: errorResponse(invalidMessage, 400, 'INVALID_JSON') };
+  }
 }

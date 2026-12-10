@@ -1,16 +1,25 @@
-import { Env, jsonResponse } from '../../types';
-import { ensureAdminSchema } from '../../lib/db';
+import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
+import { checkRateLimit, ensureAdminSchema, getClientIp } from '../../lib/db';
 import {
   buildSessionCookieHeader,
   createSessionToken,
   hashPassword,
+  validatePasswordInput,
 } from '../../lib/auth';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!env.ADMIN_DB) {
-    return jsonResponse(
-      { error: 'Chưa gắn Cloudflare D1 database (ADMIN_DB).', code: 'MISSING_D1' },
-      503
+    return errorResponse('Chưa gắn Cloudflare D1 database (ADMIN_DB).', 503, 'MISSING_D1');
+  }
+
+  const clientIp = getClientIp(request);
+  const rl = await checkRateLimit(env.ADMIN_DB, `bootstrap:${clientIp}`, 5, 900);
+  if (!rl.allowed) {
+    return errorResponse(
+      `Quá nhiều yêu cầu khởi tạo. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
+      429,
+      'RATE_LIMITED',
+      { 'Retry-After': String(rl.retryAfterSeconds) }
     );
   }
 
@@ -20,31 +29,30 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     cnt: number;
   }>();
   if ((existing?.cnt ?? 0) > 0) {
-    return jsonResponse(
-      { error: 'Hệ thống đã có tài khoản quản trị. Hãy đăng nhập thay vì khởi tạo lại.' },
-      409
+    return errorResponse(
+      'Hệ thống đã có tài khoản quản trị. Hãy đăng nhập thay vì khởi tạo lại.',
+      409,
+      'ALREADY_BOOTSTRAPPED'
     );
   }
 
-  let body: { username?: string; display_name?: string; password?: string };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
-  }
+  const parsed = await parseJsonBody<{
+    username?: string;
+    display_name?: string;
+    password?: string;
+  }>(request);
+  if ('error' in parsed) return parsed.error;
 
-  const username = (body.username || '').trim().toLowerCase();
-  const displayName = (body.display_name || username).trim();
-  const password = body.password || '';
+  const username = (parsed.data.username || '').trim().toLowerCase();
+  const displayName = (parsed.data.display_name || username).trim().slice(0, 80);
+  const password = parsed.data.password || '';
 
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-    return jsonResponse(
-      { error: 'Tên đăng nhập từ 3–32 ký tự (chữ thường, số, ., _, -).' },
-      400
-    );
+    return errorResponse('Tên đăng nhập từ 3–32 ký tự (chữ thường, số, ., _, -).', 400);
   }
-  if (password.length < 8) {
-    return jsonResponse({ error: 'Mật khẩu phải dài tối thiểu 8 ký tự.' }, 400);
+  const pwdError = validatePasswordInput(password);
+  if (pwdError) {
+    return errorResponse(pwdError, 400);
   }
 
   const passwordHash = await hashPassword(password);
@@ -57,10 +65,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     .first<{ id: number; username: string; display_name: string; role: 'super_admin' }>();
 
   if (!inserted) {
-    return jsonResponse({ error: 'Không thể tạo tài khoản Super Admin.' }, 500);
+    return errorResponse('Không thể tạo tài khoản Super Admin.', 500);
   }
 
-  const token = await createSessionToken(inserted, env);
+  const token = await createSessionToken(inserted, env, request);
   return jsonResponse(
     { ok: true, user: inserted },
     201,

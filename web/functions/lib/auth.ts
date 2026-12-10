@@ -1,4 +1,4 @@
-import { Env, jsonResponse } from '../types';
+import { Env, errorResponse, isLocalRequest } from '../types';
 import { ensureAdminSchema } from './db';
 
 export type AdminRole = 'super_admin' | 'photographer';
@@ -21,10 +21,11 @@ export interface SessionUser {
   role: AdminRole;
 }
 
-export const SESSION_COOKIE_NAME = 'runrooe_admin_session';
-const LEGACY_SESSION_COOKIE_NAME = 'runsnap_admin_session';
+const SESSION_COOKIE_NAME = 'runrooe_admin_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 giờ
 const PBKDF2_ITERATIONS = 100_000;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -56,12 +57,25 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-function getSigningSecret(env: Env): string {
+function getSigningSecret(env: Env, request?: Request): string {
   const explicit = env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
   const fallback = env.PINECONE_API_KEY?.trim();
-  if (fallback) return `runsnap-session::${fallback}`;
-  return 'runsnap-local-dev-secret-change-in-prod';
+  if (fallback) return `runrooe-session::${fallback}`;
+  if (request && isLocalRequest(request)) {
+    return 'runrooe-local-dev-only-secret';
+  }
+  throw new Error('MISSING_SESSION_SECRET');
+}
+
+export function validatePasswordInput(password: string): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Mật khẩu phải dài tối thiểu ${MIN_PASSWORD_LENGTH} ký tự.`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return `Mật khẩu không được vượt quá ${MAX_PASSWORD_LENGTH} ký tự.`;
+  }
+  return null;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -89,6 +103,10 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  if (password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    return false;
+  }
+
   const parts = storedHash.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
 
@@ -131,7 +149,11 @@ async function signHmac(message: string, secret: string): Promise<Uint8Array> {
   return new Uint8Array(sig);
 }
 
-export async function createSessionToken(user: SessionUser, env: Env): Promise<string> {
+export async function createSessionToken(
+  user: SessionUser,
+  env: Env,
+  request?: Request
+): Promise<string> {
   const payload = {
     uid: user.id,
     u: user.username,
@@ -139,20 +161,21 @@ export async function createSessionToken(user: SessionUser, env: Env): Promise<s
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encodedPayload = toBase64Url(encoder.encode(JSON.stringify(payload)));
-  const sig = await signHmac(encodedPayload, getSigningSecret(env));
+  const sig = await signHmac(encodedPayload, getSigningSecret(env, request));
   return `${encodedPayload}.${toBase64Url(sig)}`;
 }
 
-export async function verifySessionToken(
+async function verifySessionToken(
   token: string,
-  env: Env
+  env: Env,
+  request?: Request
 ): Promise<{ uid: number; u: string; r: AdminRole } | null> {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encodedPayload, encodedSig] = parts;
 
   try {
-    const expectedSig = await signHmac(encodedPayload, getSigningSecret(env));
+    const expectedSig = await signHmac(encodedPayload, getSigningSecret(env, request));
     const providedSig = fromBase64Url(encodedSig);
     if (!constantTimeEqual(expectedSig, providedSig)) return null;
 
@@ -175,13 +198,17 @@ export async function verifySessionToken(
   }
 }
 
-export function readCookie(request: Request, name: string): string | null {
+function readCookie(request: Request, name: string): string | null {
   const cookieHeader = request.headers.get('Cookie');
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(';')) {
     const [k, ...rest] = part.trim().split('=');
     if (k === name) {
-      return decodeURIComponent(rest.join('='));
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -206,11 +233,10 @@ export async function getAuthenticatedUser(
   env: Env
 ): Promise<SessionUser | null> {
   if (!env.ADMIN_DB) return null;
-  const token =
-    readCookie(request, SESSION_COOKIE_NAME) || readCookie(request, LEGACY_SESSION_COOKIE_NAME);
+  const token = readCookie(request, SESSION_COOKIE_NAME);
   if (!token) return null;
 
-  const claims = await verifySessionToken(token, env);
+  const claims = await verifySessionToken(token, env, request);
   if (!claims) return null;
 
   await ensureAdminSchema(env.ADMIN_DB);
@@ -237,12 +263,10 @@ export async function requireAdmin(
 ): Promise<{ user: SessionUser } | { error: Response }> {
   if (!env.ADMIN_DB) {
     return {
-      error: jsonResponse(
-        {
-          error: 'Chưa gắn Cloudflare D1 database (binding ADMIN_DB) cho trang quản trị.',
-          code: 'MISSING_D1',
-        },
-        503
+      error: errorResponse(
+        'Chưa gắn Cloudflare D1 database (binding ADMIN_DB) cho trang quản trị.',
+        503,
+        'MISSING_D1'
       ),
     };
   }
@@ -250,16 +274,13 @@ export async function requireAdmin(
   const user = await getAuthenticatedUser(request, env);
   if (!user) {
     return {
-      error: jsonResponse({ error: 'Vui lòng đăng nhập quản trị viên.', code: 'UNAUTHORIZED' }, 401),
+      error: errorResponse('Vui lòng đăng nhập quản trị viên.', 401, 'UNAUTHORIZED'),
     };
   }
 
   if (requiredRole === 'super_admin' && user.role !== 'super_admin') {
     return {
-      error: jsonResponse(
-        { error: 'Chức năng này chỉ dành cho Super Admin.', code: 'FORBIDDEN' },
-        403
-      ),
+      error: errorResponse('Chức năng này chỉ dành cho Super Admin.', 403, 'FORBIDDEN'),
     };
   }
 
@@ -267,5 +288,7 @@ export async function requireAdmin(
 }
 
 export function getWebhookSecret(env: Env): string {
-  return env.INDEX_WEBHOOK_SECRET?.trim() || getSigningSecret(env);
+  const explicit = env.INDEX_WEBHOOK_SECRET?.trim();
+  if (explicit) return explicit;
+  return getSigningSecret(env);
 }

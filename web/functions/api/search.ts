@@ -1,9 +1,7 @@
 import {
-  CORS_HEADERS,
   Env,
-  FaceMetadata,
-  PINECONE_API_VERSION,
   SearchResultItem,
+  errorResponse,
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
@@ -17,6 +15,17 @@ import {
   timingSafeEqualStr,
 } from '../lib/db';
 import { getAuthenticatedUser } from '../lib/auth';
+import {
+  canViewPrivateAlbum,
+  isAdminOrOwner,
+  isValidUnlistedKey,
+} from '../lib/access';
+import {
+  fetchWithTimeout,
+  getPineconeConfig,
+  listActiveNamespaces,
+  queryPineconeNamespace,
+} from '../lib/pinecone';
 
 const DEFAULT_THRESHOLD = 0.45;
 const DEFAULT_LIMIT = 500;
@@ -25,29 +34,12 @@ const MAX_SINGLE_NAMESPACE_TOPK = 1000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_NAMESPACES_PER_SEARCH = 25;
 const AI_TIMEOUT_MS = 45_000;
-const PINECONE_TIMEOUT_MS = 15_000;
 
 interface EmbedApiResponse {
   embedding?: number[];
   detail?: string;
   error?: string;
   faces_detected?: number;
-}
-
-interface PineconeMatch {
-  id: string;
-  score?: number;
-  metadata?: FaceMetadata;
-}
-
-interface PineconeQueryResponse {
-  matches?: PineconeMatch[];
-  namespace?: string;
-}
-
-interface PineconeStatsResponse {
-  namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
-  totalVectorCount?: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -90,121 +82,22 @@ function resolveEmbedEndpoint(rawUrl: string): string {
   return `${cleaned}/embed`;
 }
 
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number
-): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-async function listActiveNamespaces(
-  pineconeHost: string,
-  pineconeApiKey: string
-): Promise<string[]> {
-  const res = await fetchWithTimeout(
-    `${pineconeHost}/describe_index_stats`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Api-Key': pineconeApiKey,
-        'X-Pinecone-Api-Version': PINECONE_API_VERSION,
-      },
-      body: '{}',
-    },
-    PINECONE_TIMEOUT_MS
-  );
-
-  if (!res.ok) {
-    throw new Error(`PINECONE_STATS_${res.status}`);
-  }
-
-  const data = (await res.json()) as PineconeStatsResponse;
-  const nsMap = data.namespaces ?? {};
-  const entries = Object.entries(nsMap)
-    .filter(([, info]) => (info.vectorCount ?? info.recordCount ?? 0) > 0)
-    .sort(
-      (a, b) =>
-        (b[1].vectorCount ?? b[1].recordCount ?? 0) -
-        (a[1].vectorCount ?? a[1].recordCount ?? 0)
-    )
-    .slice(0, MAX_NAMESPACES_PER_SEARCH)
-    .map(([name]) => name);
-
-  return entries;
-}
-
-async function queryPineconeNamespace(
-  pineconeHost: string,
-  pineconeApiKey: string,
-  namespace: string,
-  vector: number[],
-  topK: number
-): Promise<PineconeMatch[]> {
-  const body: Record<string, unknown> = {
-    vector,
-    topK,
-    includeValues: false,
-    includeMetadata: true,
-  };
-  if (namespace) {
-    body.namespace = namespace;
-  }
-
-  const res = await fetchWithTimeout(
-    `${pineconeHost}/query`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Api-Key': pineconeApiKey,
-        'X-Pinecone-Api-Version': PINECONE_API_VERSION,
-      },
-      body: JSON.stringify(body),
-    },
-    PINECONE_TIMEOUT_MS
-  );
-
-  if (!res.ok) {
-    throw new Error(`PINECONE_QUERY_${res.status}`);
-  }
-
-  const json = (await res.json()) as PineconeQueryResponse;
-  return Array.isArray(json.matches) ? json.matches : [];
-}
-
-export const onRequestOptions: PagesFunction<Env> = async () => {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
-};
-
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
 
-  // 0. Rate limit nhẹ theo IP (25 lượt tìm / 10 phút) để bảo vệ hạn mức miễn phí
+  // 0. Rate limit theo IP (25 lượt tìm / 10 phút) để bảo vệ hạn mức miễn phí
   const clientIp = getClientIp(request);
   const rl = await checkRateLimit(env.ADMIN_DB, `search:${clientIp}`, 25, 600);
   if (!rl.allowed) {
-    return jsonResponse(
-      {
-        error: `Bạn đã tìm kiếm quá nhanh trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
-        code: 'RATE_LIMITED',
-      },
+    return errorResponse(
+      `Bạn đã tìm kiếm quá nhanh trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
       429,
+      'RATE_LIMITED',
       { 'Retry-After': String(rl.retryAfterSeconds) }
     );
   }
 
-  const pineconeHost = env.PINECONE_INDEX_HOST
-    ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
-    : '';
-  const pineconeApiKey = env.PINECONE_API_KEY?.trim() || '';
+  const { host: pineconeHost, apiKey: pineconeApiKey } = getPineconeConfig(env);
   const aiEmbedApiUrl = env.AI_EMBED_API_URL?.trim() || '';
 
   let imageBlob: Blob | null = null;
@@ -269,26 +162,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       passcode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
       bibQuery = normalizeBibNumber(body.bib);
     } else {
-      return jsonResponse(
-        {
-          error: 'Định dạng yêu cầu không hỗ trợ. Hãy gửi multipart/form-data hoặc JSON base64.',
-          code: 'UNSUPPORTED_CONTENT_TYPE',
-        },
-        415
+      return errorResponse(
+        'Định dạng yêu cầu không hỗ trợ. Hãy gửi multipart/form-data hoặc JSON base64.',
+        415,
+        'UNSUPPORTED_CONTENT_TYPE'
       );
     }
   } catch {
-    return jsonResponse(
-      { error: 'Không thể đọc dữ liệu tìm kiếm gửi lên. Vui lòng thử lại.', code: 'INVALID_PAYLOAD' },
-      400
+    return errorResponse(
+      'Không thể đọc dữ liệu tìm kiếm gửi lên. Vui lòng thử lại.',
+      400,
+      'INVALID_PAYLOAD'
     );
   }
 
   if (imageBlob && imageBlob.size > MAX_IMAGE_BYTES) {
-    return jsonResponse(
-      { error: 'Ảnh vượt quá dung lượng tối đa 10MB.', code: 'IMAGE_TOO_LARGE' },
-      413
-    );
+    return errorResponse('Ảnh vượt quá dung lượng tối đa 10MB.', 413, 'IMAGE_TOO_LARGE');
   }
 
   const isAllAlbumsRequest = !album || album.toLowerCase() === 'all';
@@ -301,58 +190,42 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const activeBibQuery = appSettings.enable_bib_search ? bibQuery : '';
 
   if (!imageBlob && !activeBibQuery) {
-    return jsonResponse(
-      {
-        error: appSettings.enable_bib_search
-          ? 'Vui lòng chụp/chọn ảnh khuôn mặt hoặc nhập số BIB để tìm kiếm.'
-          : 'Vui lòng chọn hoặc chụp một ảnh khuôn mặt hợp lệ.',
-        code: 'MISSING_IMAGE',
-      },
-      400
+    return errorResponse(
+      appSettings.enable_bib_search
+        ? 'Vui lòng chụp/chọn ảnh khuôn mặt hoặc nhập số BIB để tìm kiếm.'
+        : 'Vui lòng chọn hoặc chụp một ảnh khuôn mặt hợp lệ.',
+      400,
+      'MISSING_IMAGE'
     );
   }
 
   if (imageBlob && (!pineconeHost || !pineconeApiKey || !aiEmbedApiUrl)) {
-    return jsonResponse(
-      {
-        error:
-          'Hệ thống chưa được cấu hình đủ biến môi trường (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL).',
-        code: 'MISSING_ENV',
-      },
-      500
+    return errorResponse(
+      'Hệ thống chưa được cấu hình đủ biến môi trường (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL).',
+      500,
+      'MISSING_ENV'
     );
   }
 
   if (isAllAlbumsRequest) {
     if (!appSettings.allow_all_albums) {
-      return jsonResponse(
-        {
-          error:
-            'Tính năng tìm trên "Tất cả giải chạy" hiện đang tắt. Vui lòng chọn một giải chạy cụ thể.',
-          code: 'ALBUM_REQUIRED',
-        },
-        400
+      return errorResponse(
+        'Tính năng tìm trên "Tất cả giải chạy" hiện đang tắt. Vui lòng chọn một giải chạy cụ thể.',
+        400,
+        'ALBUM_REQUIRED'
       );
     }
   } else {
     const meta = accessMap.get(album);
     if (meta && meta.visibility === 'unlisted') {
-      const staffBypass =
-        Boolean(sessionUser) &&
-        (sessionUser!.role === 'super_admin' || sessionUser!.username === meta.created_by);
+      const staffBypass = isAdminOrOwner(meta, sessionUser);
 
       if (!staffBypass) {
-        const keyOk =
-          Boolean(accessKey) &&
-          Boolean(meta.access_token) &&
-          timingSafeEqualStr(accessKey, meta.access_token);
-        if (!keyOk) {
-          return jsonResponse(
-            {
-              error: 'Bạn cần đường link bí mật hợp lệ để tìm ảnh trong giải nội bộ này.',
-              code: 'INVALID_ACCESS_KEY',
-            },
-            403
+        if (!isValidUnlistedKey(meta, accessKey)) {
+          return errorResponse(
+            'Bạn cần đường link bí mật hợp lệ để tìm ảnh trong giải nội bộ này.',
+            403,
+            'INVALID_ACCESS_KEY'
           );
         }
 
@@ -360,30 +233,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           const pinOk =
             Boolean(passcode) && timingSafeEqualStr(passcode, meta.access_passcode);
           if (!pinOk) {
-            return jsonResponse(
-              {
-                error: 'Mã PIN / mật khẩu giải chạy không đúng. Vui lòng nhập lại.',
-                code: 'INVALID_PASSCODE',
-              },
-              403
+            return errorResponse(
+              'Mã PIN / mật khẩu giải chạy không đúng. Vui lòng nhập lại.',
+              403,
+              'INVALID_PASSCODE'
             );
           }
         }
       }
     } else if (meta && meta.visibility === 'private') {
-      const allowed =
-        Boolean(sessionUser) &&
-        (meta.private_scope === 'all_accounts' ||
-          sessionUser!.role === 'super_admin' ||
-          sessionUser!.username === meta.created_by);
-      if (!allowed) {
-        return jsonResponse(
-          {
-            error:
-              'Giải chạy này ở chế độ Riêng tư — chỉ dành cho tài khoản nội bộ đã đăng nhập tại /admin.',
-            code: 'PRIVATE_ALBUM_AUTH_REQUIRED',
-          },
-          403
+      if (!canViewPrivateAlbum(meta, sessionUser)) {
+        return errorResponse(
+          'Giải chạy này ở chế độ Riêng tư — chỉ dành cho tài khoản nội bộ đã đăng nhập tại /admin.',
+          403,
+          'PRIVATE_ALBUM_AUTH_REQUIRED'
         );
       }
     }
@@ -488,15 +351,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
       if (!aiRes.ok) {
         if (aiRes.status === 422 || aiRes.status === 400) {
-          return jsonResponse(
-            {
-              error:
-                aiJson.detail ||
-                aiJson.error ||
-                'Không phát hiện thấy khuôn mặt rõ nét trong ảnh. Hãy thử chụp gần hơn, đủ sáng và bỏ kính râm.',
-              code: 'NO_FACE_DETECTED',
-            },
-            422
+          return errorResponse(
+            aiJson.detail ||
+              aiJson.error ||
+              'Không phát hiện thấy khuôn mặt rõ nét trong ảnh. Hãy thử chụp gần hơn, đủ sáng và bỏ kính râm.',
+            422,
+            'NO_FACE_DETECTED'
           );
         }
 
@@ -512,26 +372,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
 
       if (!Array.isArray(aiJson.embedding) || aiJson.embedding.length !== 512) {
-        return jsonResponse(
-          {
-            error: 'Dịch vụ AI trả về vector khuôn mặt không hợp lệ.',
-            code: 'INVALID_EMBEDDING',
-          },
-          502
+        return errorResponse(
+          'Dịch vụ AI trả về vector khuôn mặt không hợp lệ.',
+          502,
+          'INVALID_EMBEDDING'
         );
       }
 
       embedding = aiJson.embedding;
     } catch (err) {
       const isAbort = err instanceof Error && err.name === 'AbortError';
-      return jsonResponse(
-        {
-          error: isAbort
-            ? 'Dịch vụ AI đang khởi động từ chế độ ngủ (cold start). Vui lòng bấm "Tìm lại" sau 5 giây.'
-            : 'Không thể kết nối tới dịch vụ AI trích xuất khuôn mặt.',
-          code: isAbort ? 'AI_TIMEOUT' : 'AI_UNREACHABLE',
-        },
-        isAbort ? 504 : 502
+      return errorResponse(
+        isAbort
+          ? 'Dịch vụ AI đang khởi động từ chế độ ngủ (cold start). Vui lòng bấm "Tìm lại" sau 5 giây.'
+          : 'Không thể kết nối tới dịch vụ AI trích xuất khuôn mặt.',
+        isAbort ? 504 : 502,
+        isAbort ? 'AI_TIMEOUT' : 'AI_UNREACHABLE'
       );
     }
 
@@ -543,7 +399,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       if (!isAllAlbumsRequest) {
         targetNamespaces = [album];
       } else {
-        const allActiveNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
+        const allActiveNamespaces = await listActiveNamespaces(
+          pineconeHost,
+          pineconeApiKey,
+          MAX_NAMESPACES_PER_SEARCH
+        );
         targetNamespaces = allActiveNamespaces.filter((ns) => {
           const meta = accessMap.get(ns);
           return !meta || meta.visibility === 'public';
@@ -600,14 +460,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     } catch (err) {
       const isAbort = err instanceof Error && err.name === 'AbortError';
-      return jsonResponse(
-        {
-          error: isAbort
-            ? 'Truy vấn kho ảnh Pinecone bị quá thời gian. Vui lòng thử lại.'
-            : 'Không thể tìm kiếm trong Pinecone. Hãy kiểm tra PINECONE_INDEX_HOST và PINECONE_API_KEY.',
-          code: isAbort ? 'PINECONE_TIMEOUT' : 'PINECONE_ERROR',
-        },
-        isAbort ? 504 : 502
+      return errorResponse(
+        isAbort
+          ? 'Truy vấn kho ảnh Pinecone bị quá thời gian. Vui lòng thử lại.'
+          : 'Không thể tìm kiếm trong Pinecone. Hãy kiểm tra PINECONE_INDEX_HOST và PINECONE_API_KEY.',
+        isAbort ? 504 : 502,
+        isAbort ? 'PINECONE_TIMEOUT' : 'PINECONE_ERROR'
       );
     }
   }

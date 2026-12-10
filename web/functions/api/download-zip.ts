@@ -1,14 +1,16 @@
-import { Env, jsonResponse } from '../types';
+import { Env, errorResponse } from '../types';
 import { createStreamingZip } from '../lib/zip';
 import { checkRateLimit, getClientIp } from '../lib/db';
-import { fetchDriveOriginalResponse } from './photo/[id]';
+import { fetchDriveOriginalResponse, filterAuthorizedDriveFileIds } from './photo/[id]';
 
-export const MAX_ZIP_PHOTOS = 15;
+const MAX_ZIP_PHOTOS = 15;
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,80}$/;
 
 interface DownloadRequestBody {
   file_ids?: string[];
   album?: string;
+  access_key?: string;
+  key?: string;
 }
 
 function sanitizeZipPrefix(raw?: string): string {
@@ -26,12 +28,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const clientIp = getClientIp(request);
   const rl = await checkRateLimit(env.ADMIN_DB, `zip:${clientIp}`, 8, 600);
   if (!rl.allowed) {
-    return jsonResponse(
-      {
-        error: `Bạn đã tạo quá nhiều gói ZIP trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
-        code: 'RATE_LIMITED',
-      },
+    return errorResponse(
+      `Bạn đã tạo quá nhiều gói ZIP trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
       429,
+      'RATE_LIMITED',
       { 'Retry-After': String(rl.retryAfterSeconds) }
     );
   }
@@ -52,10 +52,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         body = JSON.parse(rawPayload) as DownloadRequestBody;
       }
     } else {
-      return jsonResponse({ error: 'Định dạng yêu cầu không hỗ trợ.' }, 415);
+      return errorResponse('Định dạng yêu cầu không hỗ trợ.', 415, 'UNSUPPORTED_CONTENT_TYPE');
     }
   } catch {
-    return jsonResponse({ error: 'Dữ liệu danh sách ảnh không hợp lệ.' }, 400);
+    return errorResponse('Dữ liệu danh sách ảnh không hợp lệ.', 400, 'INVALID_PAYLOAD');
   }
 
   const rawIds = Array.isArray(body.file_ids) ? body.file_ids : [];
@@ -64,30 +64,52 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   );
 
   if (uniqueValidIds.length === 0) {
-    return jsonResponse({ error: 'Vui lòng chọn ít nhất 1 ảnh hợp lệ để tải.' }, 400);
+    return errorResponse('Vui lòng chọn ít nhất 1 ảnh hợp lệ để tải.', 400, 'EMPTY_SELECTION');
   }
 
   if (uniqueValidIds.length > MAX_ZIP_PHOTOS) {
-    return jsonResponse(
-      {
+    return new Response(
+      JSON.stringify({
         error: `Chỉ được tải tối đa ${MAX_ZIP_PHOTOS} ảnh gốc mỗi lần tạo file ZIP để đảm bảo tốc độ ổn định.`,
         code: 'MAX_PHOTOS_EXCEEDED',
         max: MAX_ZIP_PHOTOS,
-      },
-      400
+      }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      }
+    );
+  }
+
+  const accessKey = String(body.access_key || body.key || '').trim();
+  const authz = await filterAuthorizedDriveFileIds(uniqueValidIds, request, env, accessKey);
+  const authorizedIds = uniqueValidIds.filter((id) => authz.allowed.has(id));
+
+  if (authorizedIds.length === 0) {
+    if (authz.forbidden.size > 0) {
+      return errorResponse(
+        'Bạn không có quyền tải các ảnh thuộc giải chạy này.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+    return errorResponse(
+      'Không tìm thấy ảnh hợp lệ thuộc kho dữ liệu RunROOE.',
+      404,
+      'PHOTOS_NOT_FOUND'
     );
   }
 
   const zipBase = sanitizeZipPrefix(body.album);
-  const zipFilename = `${zipBase}-${uniqueValidIds.length}anh.zip`;
+  const zipFilename = `${zipBase}-${authorizedIds.length}anh.zip`;
 
-  const sources = uniqueValidIds.map((fileId, idx) => {
+  const sources = authorizedIds.map((fileId, idx) => {
     const seq = String(idx + 1).padStart(2, '0');
     return {
       filename: `RunROOE_${seq}_${fileId.slice(0, 8)}.jpg`,
       openStream: async () => {
-        const res = await fetchDriveOriginalResponse(fileId, env);
-        return res?.body ?? null;
+        const fetched = await fetchDriveOriginalResponse(fileId, env);
+        return fetched?.response.body ?? null;
       },
     };
   });
@@ -100,6 +122,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="${zipFilename}"`,
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 };

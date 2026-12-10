@@ -1,11 +1,7 @@
 import { Env } from '../../../types';
-import {
-  ensureAdminSchema,
-  normalizePrivateScope,
-  normalizeVisibility,
-  timingSafeEqualStr,
-} from '../../../lib/db';
+import { ensureAdminSchema, normalizeVisibility } from '../../../lib/db';
 import { getAuthenticatedUser } from '../../../lib/auth';
+import { canAccessAlbumMedia } from '../../../lib/access';
 
 function decodeDataUri(dataUri: string): { bytes: Uint8Array; mimeType: string } | null {
   const match = dataUri.match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -59,32 +55,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     const url = new URL(request.url);
     const reqKey = (url.searchParams.get('key') || '').trim();
     const sessionUser = await getAuthenticatedUser(request, env).catch(() => null);
-
-    if (vis === 'unlisted') {
-      const staffBypass =
-        Boolean(sessionUser) &&
-        (sessionUser!.role === 'super_admin' || sessionUser!.username === row.created_by);
-      const keyOk =
-        Boolean(reqKey) &&
-        Boolean(row.access_token) &&
-        timingSafeEqualStr(reqKey, row.access_token);
-      if (!staffBypass && !keyOk) {
-        return new Response('Forbidden', { status: 403 });
-      }
-    } else if (vis === 'private') {
-      const scope = normalizePrivateScope(row.private_scope);
-      const allowed =
-        Boolean(sessionUser) &&
-        (scope === 'all_accounts' ||
-          sessionUser!.role === 'super_admin' ||
-          sessionUser!.username === row.created_by);
-      if (!allowed) {
-        return new Response('Forbidden', { status: 403 });
-      }
+    if (!canAccessAlbumMedia(row, sessionUser, reqKey)) {
+      return new Response('Forbidden', { status: 403 });
     }
   }
 
-  // Nếu cover_image là URL ngoài (https://...), chuyển hướng trực tiếp
   if (/^https:\/\//i.test(row.cover_image)) {
     return Response.redirect(row.cover_image, 302);
   }

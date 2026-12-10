@@ -16,7 +16,7 @@ const CRC32_TABLE = (() => {
   return table;
 })();
 
-export function updateCrc32(crc: number, chunk: Uint8Array): number {
+function updateCrc32(crc: number, chunk: Uint8Array): number {
   let c = crc ^ 0xffffffff;
   for (let i = 0; i < chunk.length; i++) {
     c = CRC32_TABLE[(c ^ chunk[i]) & 0xff] ^ (c >>> 8);
@@ -37,7 +37,7 @@ function toDosDateTime(date: Date): { dosTime: number; dosDate: number } {
   return { dosTime, dosDate };
 }
 
-export interface ZipStreamSource {
+interface ZipStreamSource {
   filename: string;
   openStream: () => Promise<ReadableStream<Uint8Array> | null>;
 }

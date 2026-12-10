@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
-export type ToastKind = 'success' | 'error' | 'info';
+type ToastKind = 'success' | 'error' | 'info';
 
 interface ToastItem {
   id: number;

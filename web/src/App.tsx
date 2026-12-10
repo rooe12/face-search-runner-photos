@@ -1377,6 +1377,7 @@ export default function App() {
           selectedIds={orderedSelectedIds}
           totalAvailable={sortedResults.length}
           albumLabel={selectedAlbum === 'all' ? 'RunROOE' : selectedAlbum}
+          accessKey={accessKey}
           onSelectAll={handleSelectAllUpToLimit}
           onClearSelection={() => setSelectedIds(new Set())}
           onExitSelectMode={handleExitSelectMode}

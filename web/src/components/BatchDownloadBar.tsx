@@ -17,6 +17,7 @@ interface BatchDownloadBarProps {
   selectedIds: string[];
   totalAvailable: number;
   albumLabel: string;
+  accessKey?: string;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onExitSelectMode: () => void;
@@ -39,6 +40,7 @@ export function BatchDownloadBar({
   selectedIds,
   totalAvailable,
   albumLabel,
+  accessKey,
   onSelectAll,
   onClearSelection,
   onExitSelectMode,
@@ -77,6 +79,7 @@ export function BatchDownloadBar({
       input.value = JSON.stringify({
         file_ids: selectedIds,
         album: albumLabel,
+        ...(accessKey ? { access_key: accessKey } : {}),
       });
 
       form.appendChild(input);
@@ -107,12 +110,16 @@ export function BatchDownloadBar({
     setSharingProgress(`Đang chuẩn bị 0/${count} ảnh...`);
     try {
       const files: File[] = [];
+      const keyQuery = accessKey ? `?key=${encodeURIComponent(accessKey)}` : '';
       for (let i = 0; i < selectedIds.length; i++) {
         const id = selectedIds[i];
         setSharingProgress(`Đang tải ảnh gốc ${i + 1}/${count}...`);
-        const res = await fetch(`/api/photo/${encodeURIComponent(id)}`);
+        const res = await fetch(`/api/photo/${encodeURIComponent(id)}${keyQuery}`, {
+          credentials: 'include',
+        });
         if (!res.ok) {
-          throw new Error(`Không tải được ảnh số ${i + 1} từ Google Drive.`);
+          const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errJson.error || `Không tải được ảnh số ${i + 1} từ Google Drive.`);
         }
         const blob = await res.blob();
         const ext = blob.type.includes('png')

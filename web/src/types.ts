@@ -37,7 +37,7 @@ export interface AlbumSummary {
   requires_passcode?: boolean;
 }
 
-export interface PublicAppSettings {
+interface PublicAppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
 }

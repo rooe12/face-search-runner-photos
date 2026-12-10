@@ -43,11 +43,15 @@ image = (
 app = modal.App(name=APP_NAME, image=image)
 
 
+RUNROOE_SECRET = modal.Secret.from_name("runrooe-secrets")
+
+
 @app.function(
     cpu=2.0,
     memory=2048,
     scaledown_window=120,
     timeout=60,
+    secrets=[RUNROOE_SECRET],
 )
 @modal.asgi_app()
 def fastapi_app():
@@ -431,21 +435,67 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
         raise
 
 
-@app.function(cpu=0.5, memory=512, timeout=30)
+@app.function(cpu=0.5, memory=512, timeout=30, secrets=[RUNROOE_SECRET])
 @modal.asgi_app()
 def trigger_index():
+    import hmac
+    import os
+    import re
+    from urllib.parse import urlparse
+
     from fastapi import FastAPI, HTTPException, Request
 
     hook_app = FastAPI(title="RunROOE Indexer Trigger")
+    drive_id_re = re.compile(r"^[a-zA-Z0-9_-]{10,80}$")
+
+    def is_allowed_callback_url(raw_url: str) -> bool:
+        try:
+            parsed = urlparse(raw_url.strip())
+            host = (parsed.hostname or "").lower()
+            if parsed.scheme != "https":
+                return False
+            allowed_host = (
+                host == "photo.1a.com.vn"
+                or host == "runner-face-search.pages.dev"
+                or host.endswith(".runner-face-search.pages.dev")
+            )
+            return allowed_host and parsed.path == "/api/admin/webhook/progress"
+        except Exception:
+            return False
+
+    def is_allowed_pinecone_host(raw_host: str) -> bool:
+        cleaned = raw_host.strip()
+        if not cleaned.startswith("https://"):
+            cleaned = f"https://{cleaned}"
+        try:
+            parsed = urlparse(cleaned)
+            host = (parsed.hostname or "").lower()
+            return parsed.scheme == "https" and host.endswith(".pinecone.io")
+        except Exception:
+            return False
 
     @hook_app.post("/")
     @hook_app.post("/trigger")
     async def handle_trigger(request: Request):
-        webhook_secret = request.headers.get("X-Webhook-Secret", "").strip()
-        if not webhook_secret:
-            raise HTTPException(status_code=401, detail="Missing X-Webhook-Secret header")
+        expected_secret = os.environ.get("INDEX_WEBHOOK_SECRET", "").strip()
+        if not expected_secret:
+            raise HTTPException(
+                status_code=503,
+                detail="Server INDEX_WEBHOOK_SECRET is not configured",
+            )
 
-        payload = await request.json()
+        webhook_secret = request.headers.get("X-Webhook-Secret", "").strip()
+        if not webhook_secret or not hmac.compare_digest(webhook_secret, expected_secret):
+            raise HTTPException(status_code=401, detail="Invalid X-Webhook-Secret header")
+
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON payload") from exc
+
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Payload must be a JSON object")
+
         for required_key in (
             "album_id",
             "drive_folder_id",
@@ -456,7 +506,16 @@ def trigger_index():
             if not payload.get(required_key):
                 raise HTTPException(status_code=400, detail=f"Missing {required_key}")
 
-        call = run_drive_index_job.spawn(payload, webhook_secret)
+        if not drive_id_re.match(str(payload["drive_folder_id"]).strip()):
+            raise HTTPException(status_code=400, detail="Invalid drive_folder_id")
+
+        if not is_allowed_callback_url(str(payload["callback_url"])):
+            raise HTTPException(status_code=400, detail="callback_url is not in allowlist")
+
+        if not is_allowed_pinecone_host(str(payload["pinecone_host"])):
+            raise HTTPException(status_code=400, detail="pinecone_host is not in allowlist")
+
+        call = run_drive_index_job.spawn(payload, expected_secret)
         return {"ok": True, "call_id": call.object_id, "status": "queued"}
 
     return hook_app

@@ -1,0 +1,349 @@
+import { Copy, Globe, ImagePlus, Link2, Loader2, Lock, Pin, RefreshCw, X } from 'lucide-react';
+import { AdminAlbum, AlbumVisibility, PrivateAlbumScope } from '../types';
+
+interface AlbumEditModalProps {
+  album: AdminAlbum;
+  editDisplayName: string;
+  editEventDate: string;
+  editIsPinned: boolean;
+  editCoverImage: string;
+  editCoverBusy: boolean;
+  editVis: AlbumVisibility;
+  editPasscode: string;
+  editScope: PrivateAlbumScope;
+  visSaving: boolean;
+  buildShareLink: (alb: AdminAlbum) => string;
+  onClose: () => void;
+  onDisplayNameChange: (v: string) => void;
+  onEventDateChange: (v: string) => void;
+  onIsPinnedChange: (v: boolean) => void;
+  onCoverClear: () => void;
+  onCoverUrlChange: (v: string) => void;
+  onPickCoverFile: (file: File | undefined) => void;
+  onVisChange: (v: AlbumVisibility) => void;
+  onPasscodeChange: (v: string) => void;
+  onScopeChange: (v: PrivateAlbumScope) => void;
+  onCopyShareLink: (alb: AdminAlbum) => void;
+  onSave: (regenerateToken: boolean) => void;
+}
+
+export function AlbumEditModal({
+  album,
+  editDisplayName,
+  editEventDate,
+  editIsPinned,
+  editCoverImage,
+  editCoverBusy,
+  editVis,
+  editPasscode,
+  editScope,
+  visSaving,
+  buildShareLink,
+  onClose,
+  onDisplayNameChange,
+  onEventDateChange,
+  onIsPinnedChange,
+  onCoverClear,
+  onCoverUrlChange,
+  onPickCoverFile,
+  onVisChange,
+  onPasscodeChange,
+  onScopeChange,
+  onCopyShareLink,
+  onSave,
+}: AlbumEditModalProps) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0D1014]/60 p-4 backdrop-blur-xs"
+    >
+      <div className="my-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-extrabold text-[#111418]">Cài đặt giải chạy</h2>
+            <p className="mt-0.5 truncate font-mono text-[11px] text-[#5A6270]">
+              Namespace Pinecone: {album.album_name}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] text-[#5A6270] hover:bg-[#F8F7F4]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Tên hiển thị + Ngày chạy + Ghim */}
+        <div className="mt-4 space-y-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#111418]">
+              Tên hiển thị cho VĐV (đổi tự do không ảnh hưởng dữ liệu Pinecone)
+            </label>
+            <input
+              type="text"
+              maxLength={120}
+              value={editDisplayName}
+              onChange={(e) => onDisplayNameChange(e.target.value)}
+              placeholder={album.album_name}
+              className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#111418]">
+                Ngày diễn ra giải
+              </label>
+              <input
+                type="date"
+                value={editEventDate}
+                onChange={(e) => onEventDateChange(e.target.value)}
+                className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-bold text-[#111418]">
+                <input
+                  type="checkbox"
+                  checked={editIsPinned}
+                  onChange={(e) => onIsPinnedChange(e.target.checked)}
+                  className="h-4 w-4 accent-[#E94E24]"
+                />
+                <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
+                <span>Ghim lên đầu</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Đổi / Xóa ảnh bìa */}
+          <div className="border-t border-[#E8E6DF] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-bold text-[#111418]">
+                <ImagePlus className="h-3.5 w-3.5 text-[#E94E24]" />
+                <span>Ảnh bìa giải chạy</span>
+              </label>
+              {editCoverImage && (
+                <button
+                  type="button"
+                  onClick={onCoverClear}
+                  className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
+                >
+                  Gỡ ảnh bìa
+                </button>
+              )}
+            </div>
+
+            <div className="mt-2 flex items-center gap-3">
+              {editCoverImage ? (
+                <img
+                  src={editCoverImage}
+                  alt="Ảnh bìa"
+                  referrerPolicy="no-referrer"
+                  className="h-16 w-28 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                />
+              ) : (
+                <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[10px] font-semibold text-[#5A6270]">
+                  Chưa có bìa
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
+                  {editCoverBusy ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-3 w-3" />
+                  )}
+                  <span>{editCoverBusy ? 'Đang nén...' : 'Tải ảnh mới'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    disabled={editCoverBusy}
+                    onChange={(e) => {
+                      onPickCoverFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <input
+                  type="url"
+                  value={
+                    editCoverImage.startsWith('data:') || editCoverImage.startsWith('/api/')
+                      ? ''
+                      : editCoverImage
+                  }
+                  onChange={(e) => onCoverUrlChange(e.target.value)}
+                  placeholder="Hoặc dán link ảnh https:// / Google Drive"
+                  className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-4 text-xs font-extrabold text-[#111418]">Chế độ hiển thị &amp; truy cập</p>
+        <div className="mt-2 space-y-2.5">
+          {(
+            [
+              {
+                key: 'public',
+                title: 'Công khai',
+                desc: 'Hiển thị bình thường trên photo.1a.com.vn cho mọi VĐV.',
+                icon: Globe,
+              },
+              {
+                key: 'unlisted',
+                title: 'Nội bộ (Link riêng + Mã PIN tùy chọn)',
+                desc: 'Ẩn khỏi trang chủ. Chỉ ai có link bí mật (và PIN nếu đặt) mới tìm được ảnh.',
+                icon: Link2,
+              },
+              {
+                key: 'private',
+                title: 'Riêng tư (Chỉ tài khoản nội bộ)',
+                desc: 'Ẩn hoàn toàn. Bắt buộc đăng nhập tài khoản quản trị/nhiếp ảnh gia mới tìm được.',
+                icon: Lock,
+              },
+            ] as const
+          ).map((opt) => {
+            const Icon = opt.icon;
+            const active = editVis === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => onVisChange(opt.key)}
+                className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition ${
+                  active
+                    ? 'border-[#E94E24] bg-[#FFF8F5] ring-1 ring-[#E94E24]/30'
+                    : 'border-[#E8E6DF] bg-[#FAF9F6] hover:bg-white'
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    active ? 'bg-[#E94E24] text-white' : 'bg-white text-[#5A6270]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold text-[#111418]">{opt.title}</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#5A6270]">{opt.desc}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {editVis === 'unlisted' && (
+          <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#111418]">
+                Mã PIN / Mật khẩu giải (để trống = không cần PIN)
+              </label>
+              <input
+                type="text"
+                maxLength={40}
+                value={editPasscode}
+                onChange={(e) => onPasscodeChange(e.target.value)}
+                placeholder="VD: DAR2026"
+                className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+              />
+            </div>
+
+            {album.access_token && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-amber-950">Link bí mật hiện tại:</p>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    readOnly
+                    value={buildShareLink({
+                      ...album,
+                      visibility: 'unlisted',
+                    })}
+                    className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#111418]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCopyShareLink({
+                        ...album,
+                        visibility: 'unlisted',
+                        access_passcode: editPasscode.trim(),
+                      })
+                    }
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#111418] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#262B33]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={visSaving}
+                  onClick={() => onSave(true)}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-amber-900 underline hover:text-[#E94E24] disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Tạo lại link bí mật mới (hủy link cũ)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {editVis === 'private' && (
+          <div className="mt-4 space-y-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+            <p className="text-xs font-bold text-[#111418]">Ai được phép xem &amp; tìm giải này?</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onScopeChange('all_accounts')}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  editScope === 'all_accounts'
+                    ? 'bg-[#111418] text-white'
+                    : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                }`}
+              >
+                Mọi tài khoản nội bộ
+              </button>
+              <button
+                type="button"
+                onClick={() => onScopeChange('owner_only')}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  editScope === 'owner_only'
+                    ? 'bg-[#111418] text-white'
+                    : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                }`}
+              >
+                Chỉ người tạo (@{album.created_by}) &amp; Super Admin
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-white px-4 py-2 text-xs font-bold text-[#111418] hover:bg-[#FAF9F6]"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            disabled={visSaving}
+            onClick={() => onSave(false)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#CC3D16] disabled:opacity-55"
+          >
+            {visSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Lưu thay đổi
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

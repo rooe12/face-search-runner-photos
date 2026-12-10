@@ -1,22 +1,27 @@
-import { Env, jsonResponse } from '../../types';
-import { hashPassword, requireAdmin, verifyPassword } from '../../lib/auth';
+import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
+import {
+  hashPassword,
+  requireAdmin,
+  validatePasswordInput,
+  verifyPassword,
+} from '../../lib/auth';
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
 
-  let body: { current_password?: string; new_password?: string };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return jsonResponse({ error: 'Dữ liệu không hợp lệ.' }, 400);
-  }
+  const parsed = await parseJsonBody<{ current_password?: string; new_password?: string }>(
+    request,
+    'Dữ liệu không hợp lệ.'
+  );
+  if ('error' in parsed) return parsed.error;
 
-  const currentPassword = body.current_password || '';
-  const newPassword = body.new_password || '';
+  const currentPassword = parsed.data.current_password || '';
+  const newPassword = parsed.data.new_password || '';
 
-  if (newPassword.length < 8) {
-    return jsonResponse({ error: 'Mật khẩu mới phải dài tối thiểu 8 ký tự.' }, 400);
+  const pwdError = validatePasswordInput(newPassword);
+  if (pwdError) {
+    return errorResponse(pwdError.replace('Mật khẩu', 'Mật khẩu mới'), 400);
   }
 
   const row = await env.ADMIN_DB!.prepare('SELECT password_hash FROM users WHERE id = ?')
@@ -24,7 +29,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     .first<{ password_hash: string }>();
 
   if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
-    return jsonResponse({ error: 'Mật khẩu hiện tại không đúng.' }, 400);
+    return errorResponse('Mật khẩu hiện tại không đúng.', 400);
   }
 
   const nextHash = await hashPassword(newPassword);

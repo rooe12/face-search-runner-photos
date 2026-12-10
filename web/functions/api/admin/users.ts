@@ -1,5 +1,5 @@
-import { Env, jsonResponse } from '../../types';
-import { AdminRole, hashPassword, requireAdmin } from '../../lib/auth';
+import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
+import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../lib/auth';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
@@ -18,38 +18,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
   if ('error' in auth) return auth.error;
 
-  let body: {
+  const parsed = await parseJsonBody<{
     username?: string;
     display_name?: string;
     password?: string;
     role?: AdminRole;
-  };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
-  }
+  }>(request);
+  if ('error' in parsed) return parsed.error;
 
-  const username = (body.username || '').trim().toLowerCase();
-  const displayName = (body.display_name || username).trim();
-  const password = body.password || '';
-  const role: AdminRole = body.role === 'super_admin' ? 'super_admin' : 'photographer';
+  const username = (parsed.data.username || '').trim().toLowerCase();
+  const displayName = (parsed.data.display_name || username).trim().slice(0, 80);
+  const password = parsed.data.password || '';
+  const role: AdminRole = parsed.data.role === 'super_admin' ? 'super_admin' : 'photographer';
 
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-    return jsonResponse(
-      { error: 'Tên đăng nhập từ 3–32 ký tự (chữ thường, số, ., _, -).' },
-      400
-    );
+    return errorResponse('Tên đăng nhập từ 3–32 ký tự (chữ thường, số, ., _, -).', 400);
   }
-  if (password.length < 8) {
-    return jsonResponse({ error: 'Mật khẩu phải dài tối thiểu 8 ký tự.' }, 400);
+  const pwdError = validatePasswordInput(password);
+  if (pwdError) {
+    return errorResponse(pwdError, 400);
   }
 
   const dup = await env.ADMIN_DB!.prepare('SELECT id FROM users WHERE username = ?')
     .bind(username)
     .first();
   if (dup) {
-    return jsonResponse({ error: `Tên đăng nhập "${username}" đã tồn tại.` }, 409);
+    return errorResponse(`Tên đăng nhập "${username}" đã tồn tại.`, 409, 'DUPLICATE_USERNAME');
   }
 
   const passwordHash = await hashPassword(password);

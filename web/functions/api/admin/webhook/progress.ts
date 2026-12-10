@@ -1,5 +1,10 @@
-import { Env, jsonResponse } from '../../../types';
-import { ensureAdminSchema, normalizeBibNumber, recomputeAlbumAggregate } from '../../../lib/db';
+import { Env, errorResponse, jsonResponse } from '../../../types';
+import {
+  ensureAdminSchema,
+  normalizeBibNumber,
+  recomputeAlbumAggregate,
+  timingSafeEqualStr,
+} from '../../../lib/db';
 import { getWebhookSecret } from '../../../lib/auth';
 
 interface IndexedFileEntry {
@@ -30,13 +35,13 @@ interface ProgressPayload {
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!env.ADMIN_DB) {
-    return jsonResponse({ error: 'D1 not bound' }, 503);
+    return errorResponse('D1 not bound', 503, 'MISSING_D1');
   }
 
   const providedSecret = request.headers.get('X-Webhook-Secret')?.trim() || '';
   const expectedSecret = getWebhookSecret(env);
-  if (!providedSecret || providedSecret !== expectedSecret) {
-    return jsonResponse({ error: 'Invalid webhook secret' }, 401);
+  if (!providedSecret || !timingSafeEqualStr(providedSecret, expectedSecret)) {
+    return errorResponse('Invalid webhook secret', 401, 'INVALID_WEBHOOK_SECRET');
   }
 
   await ensureAdminSchema(env.ADMIN_DB);

@@ -163,7 +163,7 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
   schemaInitialized = true;
 }
 
-export function extractDriveFolderId(input: string): string | null {
+function extractDriveFolderId(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
@@ -178,6 +178,13 @@ export function extractDriveFolderId(input: string): string | null {
   }
 
   return null;
+}
+
+export function normalizeEventDate(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 10);
+  if (!trimmed) return '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : '';
 }
 
 /**
@@ -315,12 +322,12 @@ export async function recomputeAlbumAggregate(db: D1Database, albumId: number): 
     .run();
 }
 
-export interface AppSettings {
+interface AppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
 }
 
-export const DEFAULT_APP_SETTINGS: AppSettings = {
+const DEFAULT_APP_SETTINGS: AppSettings = {
   allow_all_albums: false,
   enable_bib_search: false,
 };
@@ -527,7 +534,7 @@ export function getClientIp(request: Request): string {
   return 'unknown';
 }
 
-export interface RateLimitResult {
+interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
@@ -548,48 +555,41 @@ export async function checkRateLimit(
 
   try {
     await ensureAdminSchema(db);
-    const row = await db
-      .prepare('SELECT count, reset_at FROM rate_limits WHERE bucket_key = ?')
-      .bind(bucketKey)
+    const updated = await db
+      .prepare(
+        `INSERT INTO rate_limits (bucket_key, count, reset_at)
+         VALUES (?, 1, ?)
+         ON CONFLICT(bucket_key) DO UPDATE SET
+           count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+           reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
+         RETURNING count, reset_at`
+      )
+      .bind(bucketKey, nextReset, nowSec, nowSec)
       .first<{ count: number; reset_at: number }>();
 
-    if (!row || row.reset_at <= nowSec) {
-      await db
-        .prepare(
-          `INSERT INTO rate_limits (bucket_key, count, reset_at)
-           VALUES (?, 1, ?)
-           ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`
-        )
-        .bind(bucketKey, nextReset)
-        .run();
-      return {
-        allowed: true,
-        remaining: Math.max(0, maxRequests - 1),
-        retryAfterSeconds: 0,
-      };
+    if (!updated) {
+      return { allowed: true, remaining: maxRequests, retryAfterSeconds: 0 };
     }
 
-    if (row.count >= maxRequests) {
+    // Dọn bucket hết hạn ngẫu nhiên để bảng rate_limits luôn gọn
+    if (updated.count === 1 && Math.random() < 0.1) {
+      db.prepare('DELETE FROM rate_limits WHERE reset_at < ?')
+        .bind(nowSec - 60)
+        .run()
+        .catch(() => {});
+    }
+
+    if (updated.count > maxRequests) {
       return {
         allowed: false,
         remaining: 0,
-        retryAfterSeconds: Math.max(1, row.reset_at - nowSec),
+        retryAfterSeconds: Math.max(1, updated.reset_at - nowSec),
       };
-    }
-
-    await db
-      .prepare('UPDATE rate_limits SET count = count + 1 WHERE bucket_key = ?')
-      .bind(bucketKey)
-      .run();
-
-    // Thỉnh thoảng dọn bucket hết hạn để bảng rate_limits luôn siêu nhỏ
-    if (row.count === 1 && Math.random() < 0.1) {
-      db.prepare('DELETE FROM rate_limits WHERE reset_at < ?').bind(nowSec - 60).run().catch(() => {});
     }
 
     return {
       allowed: true,
-      remaining: Math.max(0, maxRequests - (row.count + 1)),
+      remaining: Math.max(0, maxRequests - updated.count),
       retryAfterSeconds: 0,
     };
   } catch {

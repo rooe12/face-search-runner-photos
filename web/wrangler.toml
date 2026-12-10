@@ -9,8 +9,7 @@ database_name = "runner-face-admin-db"
 database_id = "2d4fec14-8e2f-439d-b970-d99d11891d84"
 
 # Biến công khai cho tên miền riêng RunROOE (photo.1a.com.vn).
-# Lưu ý: giữ CANONICAL_REDIRECT = "false" cho tới khi trỏ xong CNAME photo -> runner-face-search.pages.dev
-# và chứng chỉ SSL trên https://photo.1a.com.vn đã active, sau đó đổi thành "true" để bật 301 Redirect.
+# CANONICAL_REDIRECT = "true" tự động 301 Redirect toàn bộ *.pages.dev sang https://photo.1a.com.vn.
 [vars]
 PUBLIC_APP_URL = "https://photo.1a.com.vn"
 ALLOWED_ORIGINS = "https://photo.1a.com.vn,https://1a.com.vn"

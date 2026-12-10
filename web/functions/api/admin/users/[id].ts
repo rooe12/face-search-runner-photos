@@ -1,5 +1,5 @@
-import { Env, jsonResponse } from '../../../types';
-import { AdminRole, hashPassword, requireAdmin } from '../../../lib/auth';
+import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../../types';
+import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../../lib/auth';
 
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
@@ -7,26 +7,23 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const targetId = Number(params.id);
   if (!Number.isInteger(targetId) || targetId <= 0) {
-    return jsonResponse({ error: 'ID tài khoản không hợp lệ.' }, 400);
+    return errorResponse('ID tài khoản không hợp lệ.', 400);
   }
 
-  let body: {
+  const parsed = await parseJsonBody<{
     display_name?: string;
     role?: AdminRole;
     is_active?: boolean;
     password?: string;
-  };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return jsonResponse({ error: 'Dữ liệu không hợp lệ.' }, 400);
-  }
+  }>(request, 'Dữ liệu không hợp lệ.');
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   if (targetId === auth.user.id && body.is_active === false) {
-    return jsonResponse({ error: 'Không thể tự khóa tài khoản của chính bạn.' }, 400);
+    return errorResponse('Không thể tự khóa tài khoản của chính bạn.', 400);
   }
   if (targetId === auth.user.id && body.role === 'photographer') {
-    return jsonResponse({ error: 'Không thể tự hạ quyền Super Admin của chính bạn.' }, 400);
+    return errorResponse('Không thể tự hạ quyền Super Admin của chính bạn.', 400);
   }
 
   const updates: string[] = [];
@@ -34,7 +31,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   if (typeof body.display_name === 'string' && body.display_name.trim()) {
     updates.push('display_name = ?');
-    binds.push(body.display_name.trim());
+    binds.push(body.display_name.trim().slice(0, 80));
   }
   if (body.role === 'super_admin' || body.role === 'photographer') {
     updates.push('role = ?');
@@ -45,15 +42,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     binds.push(body.is_active ? 1 : 0);
   }
   if (typeof body.password === 'string' && body.password.length > 0) {
-    if (body.password.length < 8) {
-      return jsonResponse({ error: 'Mật khẩu mới phải dài tối thiểu 8 ký tự.' }, 400);
+    const pwdError = validatePasswordInput(body.password);
+    if (pwdError) {
+      return errorResponse(pwdError.replace('Mật khẩu', 'Mật khẩu mới'), 400);
     }
     updates.push('password_hash = ?');
     binds.push(await hashPassword(body.password));
   }
 
   if (updates.length === 0) {
-    return jsonResponse({ error: 'Không có thay đổi nào được gửi lên.' }, 400);
+    return errorResponse('Không có thay đổi nào được gửi lên.', 400);
   }
 
   binds.push(targetId);
@@ -65,7 +63,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     .first();
 
   if (!updated) {
-    return jsonResponse({ error: 'Không tìm thấy tài khoản.' }, 404);
+    return errorResponse('Không tìm thấy tài khoản.', 404);
   }
 
   return jsonResponse({ ok: true, user: updated });
@@ -77,10 +75,10 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
 
   const targetId = Number(params.id);
   if (!Number.isInteger(targetId) || targetId <= 0) {
-    return jsonResponse({ error: 'ID tài khoản không hợp lệ.' }, 400);
+    return errorResponse('ID tài khoản không hợp lệ.', 400);
   }
   if (targetId === auth.user.id) {
-    return jsonResponse({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' }, 400);
+    return errorResponse('Không thể tự xóa tài khoản đang đăng nhập.', 400);
   }
 
   await env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId).run();

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -27,19 +26,25 @@ import {
   ScanFace,
   Search,
   Settings2,
-  Shield,
   SlidersHorizontal,
   Trash2,
   Trophy,
-  Unlock,
-  UserPlus,
   Users,
-  X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
+import { apiFetch } from '../utils/api';
 import { compressCoverImageToDataUrl } from '../utils/image';
 import { QrPosterModal } from './QrPosterModal';
+import {
+  StatusBadge,
+  VisibilityBadge,
+  countValidDriveLinks,
+} from './components/AdminBadges';
+import { AdminAuthView } from './components/AdminAuthView';
+import { AdminUsersTab } from './components/AdminUsersTab';
+import { AdminPasswordTab } from './components/AdminPasswordTab';
+import { AlbumEditModal } from './components/AlbumEditModal';
 import {
   AdminAlbum,
   AdminAlbumSource,
@@ -56,87 +61,6 @@ import {
 type AdminTab = 'overview' | 'albums' | 'users' | 'password';
 type AlbumStatusFilter = 'all' | 'active' | 'done' | 'error';
 type AddMode = 'new' | 'existing';
-
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-    ...init,
-  });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Yêu cầu thất bại (${res.status}).`);
-  }
-  return data;
-}
-
-function countValidDriveLinks(raw: string): number {
-  const tokens = raw
-    .split(/[\r\n,;\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const seen = new Set<string>();
-  for (const t of tokens) {
-    const m1 = t.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
-    const m2 = t.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
-    const id = m1?.[1] || m2?.[1] || (/^[a-zA-Z0-9_-]{15,80}$/.test(t) ? t : null);
-    if (id) seen.add(id);
-  }
-  return seen.size;
-}
-
-function StatusBadge({ status }: { status: 'queued' | 'indexing' | 'done' | 'error' }) {
-  if (status === 'done') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0D9459]">
-        <CheckCircle2 className="h-3 w-3" />
-        Hoàn tất
-      </span>
-    );
-  }
-  if (status === 'indexing' || status === 'queued') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-bold text-[#CC3D16]">
-        <Loader2 className="h-3 w-3 animate-spin" />
-        {status === 'queued' ? 'Đang chờ' : 'Đang quét'}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
-      <AlertCircle className="h-3 w-3" />
-      Lỗi
-    </span>
-  );
-}
-
-function VisibilityBadge({ album }: { album: AdminAlbum }) {
-  if (album.visibility === 'unlisted') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-        <Link2 className="h-2.5 w-2.5" />
-        Link riêng{album.access_passcode ? ' • PIN' : ''}
-      </span>
-    );
-  }
-  if (album.visibility === 'private') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#111418] px-2 py-0.5 text-[10px] font-bold text-white">
-        <Lock className="h-2.5 w-2.5" />
-        {album.private_scope === 'owner_only' ? 'Riêng tư (Chỉ tôi)' : 'Riêng tư (Nội bộ)'}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2 py-0.5 text-[10px] font-bold text-[#0D9459]">
-      <Globe className="h-2.5 w-2.5" />
-      Công khai
-    </span>
-  );
-}
 
 export function AdminPage() {
   const toast = useToast();
@@ -826,121 +750,19 @@ export function AdminPage() {
   // Chưa gắn D1 hoặc chưa đăng nhập
   if (!capabilities.d1Ready || !user) {
     return (
-      <div className="flex min-h-dvh flex-col bg-[#F8F7F4] text-[#111418]">
-        <header className="border-b border-[#E8E6DF] bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-            <a href="/" className="focus:outline-none">
-              <BrandLogo size="sm" badge="Admin" />
-            </a>
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] hover:bg-[#F1EFE9]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Trang tìm ảnh</span>
-            </a>
-          </div>
-        </header>
-
-        <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-10">
-          {!capabilities.d1Ready ? (
-            <div className="w-full max-w-xl rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
-              <div className="flex items-start gap-3">
-                <Database className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                <div className="space-y-2">
-                  <h1 className="text-base font-extrabold">
-                    Cần gắn Cloudflare D1 (`ADMIN_DB`) để bật trang Admin
-                  </h1>
-                  <p className="leading-relaxed text-amber-900">
-                    Khai báo <code>[[d1_databases]]</code> với binding <code>ADMIN_DB</code> trong{' '}
-                    <code>web/wrangler.toml</code> và deploy lại Cloudflare Pages.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full max-w-md rounded-2xl border border-[#E8E6DF] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
-              <div className="mb-5 space-y-1">
-                <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
-                  <Shield className="h-5 w-5" />
-                </div>
-                <h1 className="text-xl font-extrabold text-[#111418]">
-                  {needsBootstrap ? 'Khởi tạo Super Admin đầu tiên' : 'Đăng nhập RunROOE Admin'}
-                </h1>
-                <p className="text-xs leading-relaxed text-[#5A6270]">
-                  {needsBootstrap
-                    ? 'Tạo tài khoản quản trị cấp cao đầu tiên để quản lý link Google Drive và đội ngũ nhiếp ảnh gia.'
-                    : 'Đăng nhập bằng tài khoản quản trị hoặc nhiếp ảnh gia đã được cấp.'}
-                </p>
-              </div>
-
-              {authError && (
-                <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-                  <span>{authError}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleBootstrapOrLogin} className="space-y-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111418]">
-                    Tên đăng nhập
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoComplete="username"
-                    value={authUsername}
-                    onChange={(e) => setAuthUsername(e.target.value)}
-                    placeholder="vd: admin"
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                {needsBootstrap && (
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-[#111418]">
-                      Tên hiển thị
-                    </label>
-                    <input
-                      type="text"
-                      value={authDisplayName}
-                      onChange={(e) => setAuthDisplayName(e.target.value)}
-                      placeholder="vd: Quản trị viên ROOE"
-                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111418]">
-                    Mật khẩu {needsBootstrap && '(tối thiểu 8 ký tự)'}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={needsBootstrap ? 8 : 1}
-                    autoComplete={needsBootstrap ? 'new-password' : 'current-password'}
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#CC3D16] disabled:opacity-60"
-                >
-                  {authSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  <span>{needsBootstrap ? 'Tạo Super Admin & Đăng nhập' : 'Đăng nhập'}</span>
-                </button>
-              </form>
-            </div>
-          )}
-        </main>
-      </div>
+      <AdminAuthView
+        d1Ready={capabilities.d1Ready}
+        needsBootstrap={needsBootstrap}
+        authUsername={authUsername}
+        authDisplayName={authDisplayName}
+        authPassword={authPassword}
+        authError={authError}
+        authSubmitting={authSubmitting}
+        onUsernameChange={setAuthUsername}
+        onDisplayNameChange={setAuthDisplayName}
+        onPasswordChange={setAuthPassword}
+        onSubmit={handleBootstrapOrLogin}
+      />
     );
   }
 
@@ -2158,281 +1980,40 @@ export function AdminPage() {
 
       {/* ================= TAB: TÀI KHOẢN (CHỈ SUPER ADMIN) ================= */}
       {activeTab === 'users' && user.role === 'super_admin' && (
-        <div className="space-y-5">
-          <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
-            <h1 className="text-base font-extrabold text-[#111418]">
-              Thêm tài khoản Nhiếp ảnh gia / Admin
-            </h1>
-            <form onSubmit={handleCreateUser} className="mt-4 grid gap-3 sm:grid-cols-12">
-              <div className="sm:col-span-3">
-                <label className="mb-1 block text-xs font-bold">Tên đăng nhập *</label>
-                <input
-                  type="text"
-                  required
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="vd: tien_photo"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="mb-1 block text-xs font-bold">Tên hiển thị</label>
-                <input
-                  type="text"
-                  value={newDisplayName}
-                  onChange={(e) => setNewDisplayName(e.target.value)}
-                  placeholder="vd: Trương Ngọc Tiến"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-bold">Mật khẩu *</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder=">= 8 ký tự"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-bold">Vai trò</label>
-                <select
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as AdminRole)}
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                >
-                  <option value="photographer">Nhiếp ảnh gia</option>
-                  <option value="super_admin">Super Admin</option>
-                </select>
-              </div>
-              <div className="flex items-end sm:col-span-2">
-                <button
-                  type="submit"
-                  disabled={userSubmitting}
-                  className="flex h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#111418] px-3 text-xs font-bold text-white hover:bg-[#262B33] disabled:opacity-60"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Tạo</span>
-                </button>
-              </div>
-            </form>
-          </section>
-
-          <div className="relative max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
-            <input
-              type="text"
-              value={userQuery}
-              onChange={(e) => setUserQuery(e.target.value)}
-              placeholder="Tìm tên đăng nhập hoặc họ tên..."
-              className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
-            />
-          </div>
-
-          <div className="hidden overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white lg:block">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-extrabold uppercase text-[#5A6270]">
-                <tr>
-                  <th className="px-4 py-3">Tài khoản</th>
-                  <th className="px-4 py-3">Vai trò</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E6DF]">
-                {filteredUsers.map((u) => {
-                  const isSelf = u.id === user.id;
-                  return (
-                    <tr key={u.id} className="hover:bg-[#FAF9F6]/60">
-                      <td className="px-4 py-3">
-                        <p className="font-bold text-[#111418]">
-                          {u.display_name}{' '}
-                          {isSelf && (
-                            <span className="ml-1 text-[10px] font-bold text-[#E94E24]">(Bạn)</span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[#5A6270]">@{u.username}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            u.role === 'super_admin'
-                              ? 'bg-[#111418] text-white'
-                              : 'bg-[#F1EFE9] text-[#111418]'
-                          }`}
-                        >
-                          {u.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`font-semibold ${
-                            u.is_active === 1 ? 'text-[#0D9459]' : 'text-red-600'
-                          }`}
-                        >
-                          {u.is_active === 1 ? 'Đang hoạt động' : 'Đã khóa'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleResetUserPassword(u)}
-                            className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#F1EFE9]"
-                          >
-                            Đặt lại MK
-                          </button>
-                          {!isSelf && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleUserActive(u)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#F1EFE9]"
-                              >
-                                {u.is_active === 1 ? (
-                                  <>
-                                    <Lock className="h-3 w-3" /> Khóa
-                                  </>
-                                ) : (
-                                  <>
-                                    <Unlock className="h-3 w-3" /> Mở
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteUser(u)}
-                                className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
-                              >
-                                Xóa
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="space-y-3 lg:hidden">
-            {filteredUsers.map((u) => {
-              const isSelf = u.id === user.id;
-              return (
-                <div
-                  key={u.id}
-                  className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.04)]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-extrabold text-[#111418]">
-                        {u.display_name}{' '}
-                        {isSelf && <span className="text-xs text-[#E94E24]">(Bạn)</span>}
-                      </p>
-                      <p className="text-xs text-[#5A6270]">@{u.username}</p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        u.role === 'super_admin'
-                          ? 'bg-[#111418] text-white'
-                          : 'bg-[#F1EFE9] text-[#111418]'
-                      }`}
-                    >
-                      {u.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E8E6DF] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => handleResetUserPassword(u)}
-                      className="flex-1 cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] py-2 text-xs font-bold text-[#111418]"
-                    >
-                      Đặt lại MK
-                    </button>
-                    {!isSelf && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserActive(u)}
-                          className="flex-1 cursor-pointer rounded-xl border border-[#E8E6DF] bg-white py-2 text-xs font-bold text-[#111418]"
-                        >
-                          {u.is_active === 1 ? 'Khóa' : 'Mở khóa'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(u)}
-                          className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700"
-                        >
-                          Xóa
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <AdminUsersTab
+          currentUser={user}
+          filteredUsers={filteredUsers}
+          newUsername={newUsername}
+          newDisplayName={newDisplayName}
+          newPassword={newPassword}
+          newRole={newRole}
+          userSubmitting={userSubmitting}
+          userQuery={userQuery}
+          onNewUsernameChange={setNewUsername}
+          onNewDisplayNameChange={setNewDisplayName}
+          onNewPasswordChange={setNewPassword}
+          onNewRoleChange={setNewRole}
+          onUserQueryChange={setUserQuery}
+          onCreateUser={handleCreateUser}
+          onResetPassword={handleResetUserPassword}
+          onToggleActive={handleToggleUserActive}
+          onDeleteUser={handleDeleteUser}
+        />
       )}
 
       {/* ================= TAB: ĐỔI MẬT KHẨU ================= */}
       {activeTab === 'password' && (
-        <section className="max-w-md rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
-          <h1 className="text-base font-extrabold text-[#111418]">Đổi mật khẩu cá nhân</h1>
-          <p className="mt-1 text-xs text-[#5A6270]">
-            Đang đăng nhập với tài khoản <strong>@{user.username}</strong>.
-          </p>
-
-          <form onSubmit={handleChangeOwnPassword} className="mt-4 space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-bold">Mật khẩu hiện tại</label>
-              <input
-                type="password"
-                required
-                value={curPwd}
-                onChange={(e) => setCurPwd(e.target.value)}
-                className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold">
-                Mật khẩu mới (tối thiểu 8 ký tự)
-              </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={nextPwd}
-                onChange={(e) => setNextPwd(e.target.value)}
-                className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold">Nhập lại mật khẩu mới</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={confirmPwd}
-                onChange={(e) => setConfirmPwd(e.target.value)}
-                className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={pwdSubmitting}
-              className="w-full cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#CC3D16] disabled:opacity-60"
-            >
-              {pwdSubmitting ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
-            </button>
-          </form>
-        </section>
+        <AdminPasswordTab
+          username={user.username}
+          curPwd={curPwd}
+          nextPwd={nextPwd}
+          confirmPwd={confirmPwd}
+          pwdSubmitting={pwdSubmitting}
+          onCurPwdChange={setCurPwd}
+          onNextPwdChange={setNextPwd}
+          onConfirmPwdChange={setConfirmPwd}
+          onSubmit={handleChangeOwnPassword}
+        />
       )}
     </div>
   );
@@ -2558,306 +2139,37 @@ export function AdminPage() {
 
       {/* ================= MODAL: CÀI ĐẶT GIẢI CHẠY (TÊN HIỂN THỊ, GHIM, CHẾ ĐỘ HIỂN THỊ) ================= */}
       {editingVisAlbum && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0D1014]/60 p-4 backdrop-blur-xs"
-        >
-          <div className="my-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-[#111418]">Cài đặt giải chạy</h2>
-                <p className="mt-0.5 truncate text-[11px] font-mono text-[#5A6270]">
-                  Namespace Pinecone: {editingVisAlbum.album_name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingVisAlbum(null)}
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] text-[#5A6270] hover:bg-[#F8F7F4]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Tên hiển thị + Ngày chạy + Ghim */}
-            <div className="mt-4 space-y-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-[#111418]">
-                  Tên hiển thị cho VĐV (đổi tự do không ảnh hưởng dữ liệu Pinecone)
-                </label>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={editDisplayName}
-                  onChange={(e) => setEditDisplayName(e.target.value)}
-                  placeholder={editingVisAlbum.album_name}
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111418]">
-                    Ngày diễn ra giải
-                  </label>
-                  <input
-                    type="date"
-                    value={editEventDate}
-                    onChange={(e) => setEditEventDate(e.target.value)}
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <label className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-bold text-[#111418]">
-                    <input
-                      type="checkbox"
-                      checked={editIsPinned}
-                      onChange={(e) => setEditIsPinned(e.target.checked)}
-                      className="h-4 w-4 accent-[#E94E24]"
-                    />
-                    <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
-                    <span>Ghim lên đầu</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Đổi / Xóa ảnh bìa */}
-              <div className="border-t border-[#E8E6DF] pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-1.5 text-xs font-bold text-[#111418]">
-                    <ImagePlus className="h-3.5 w-3.5 text-[#E94E24]" />
-                    <span>Ảnh bìa giải chạy</span>
-                  </label>
-                  {editCoverImage && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditCoverImage('');
-                        setEditCoverDirty(true);
-                      }}
-                      className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
-                    >
-                      Gỡ ảnh bìa
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-2 flex items-center gap-3">
-                  {editCoverImage ? (
-                    <img
-                      src={editCoverImage}
-                      alt="Ảnh bìa"
-                      referrerPolicy="no-referrer"
-                      className="h-16 w-28 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[10px] font-semibold text-[#5A6270]">
-                      Chưa có bìa
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
-                      {editCoverBusy ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <ImagePlus className="h-3 w-3" />
-                      )}
-                      <span>{editCoverBusy ? 'Đang nén...' : 'Tải ảnh mới'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        disabled={editCoverBusy}
-                        onChange={(e) => {
-                          handlePickCoverFile(e.target.files?.[0], 'edit');
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    <input
-                      type="url"
-                      value={
-                        editCoverImage.startsWith('data:') || editCoverImage.startsWith('/api/')
-                          ? ''
-                          : editCoverImage
-                      }
-                      onChange={(e) => {
-                        setEditCoverImage(e.target.value);
-                        setEditCoverDirty(true);
-                      }}
-                      placeholder="Hoặc dán link ảnh https:// / Google Drive"
-                      className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] text-[#111418] focus:border-[#E94E24] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <p className="mt-4 text-xs font-extrabold text-[#111418]">Chế độ hiển thị &amp; truy cập</p>
-            <div className="mt-2 space-y-2.5">
-              {(
-                [
-                  {
-                    key: 'public',
-                    title: 'Công khai',
-                    desc: 'Hiển thị bình thường trên photo.1a.com.vn cho mọi VĐV.',
-                    icon: Globe,
-                  },
-                  {
-                    key: 'unlisted',
-                    title: 'Nội bộ (Link riêng + Mã PIN tùy chọn)',
-                    desc: 'Ẩn khỏi trang chủ. Chỉ ai có link bí mật (và PIN nếu đặt) mới tìm được ảnh.',
-                    icon: Link2,
-                  },
-                  {
-                    key: 'private',
-                    title: 'Riêng tư (Chỉ tài khoản nội bộ)',
-                    desc: 'Ẩn hoàn toàn. Bắt buộc đăng nhập tài khoản quản trị/nhiếp ảnh gia mới tìm được.',
-                    icon: Lock,
-                  },
-                ] as const
-              ).map((opt) => {
-                const Icon = opt.icon;
-                const active = editVis === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setEditVis(opt.key)}
-                    className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition ${
-                      active
-                        ? 'border-[#E94E24] bg-[#FFF8F5] ring-1 ring-[#E94E24]/30'
-                        : 'border-[#E8E6DF] bg-[#FAF9F6] hover:bg-white'
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        active ? 'bg-[#E94E24] text-white' : 'bg-white text-[#5A6270]'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <p className="text-xs font-extrabold text-[#111418]">{opt.title}</p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#5A6270]">
-                        {opt.desc}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {editVis === 'unlisted' && (
-              <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-[#111418]">
-                    Mã PIN / Mật khẩu giải (để trống = không cần PIN)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={40}
-                    value={editPasscode}
-                    onChange={(e) => setEditPasscode(e.target.value)}
-                    placeholder="VD: DAR2026"
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
-                  />
-                </div>
-
-                {editingVisAlbum.access_token && (
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-bold text-amber-950">Link bí mật hiện tại:</p>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        readOnly
-                        value={buildShareLink({
-                          ...editingVisAlbum,
-                          visibility: 'unlisted',
-                        })}
-                        className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#111418]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyShareLink({
-                            ...editingVisAlbum,
-                            visibility: 'unlisted',
-                            access_passcode: editPasscode.trim(),
-                          })
-                        }
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#111418] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#262B33]"
-                      >
-                        <Copy className="h-3 w-3" />
-                        Copy
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={visSaving}
-                      onClick={() => handleSaveVisibility(true)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-amber-900 underline hover:text-[#E94E24] disabled:opacity-50"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      Tạo lại link bí mật mới (hủy link cũ)
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {editVis === 'private' && (
-              <div className="mt-4 space-y-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
-                <p className="text-xs font-bold text-[#111418]">Ai được phép xem &amp; tìm giải này?</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditScope('all_accounts')}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                      editScope === 'all_accounts'
-                        ? 'bg-[#111418] text-white'
-                        : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
-                    }`}
-                  >
-                    Mọi tài khoản nội bộ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditScope('owner_only')}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                      editScope === 'owner_only'
-                        ? 'bg-[#111418] text-white'
-                        : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
-                    }`}
-                  >
-                    Chỉ người tạo (@{editingVisAlbum.created_by}) &amp; Super Admin
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingVisAlbum(null)}
-                className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-white px-4 py-2 text-xs font-bold text-[#111418] hover:bg-[#FAF9F6]"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={visSaving}
-                onClick={() => handleSaveVisibility(false)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#CC3D16] disabled:opacity-55"
-              >
-                {visSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Lưu thay đổi
-              </button>
-            </div>
-          </div>
-        </div>
+        <AlbumEditModal
+          album={editingVisAlbum}
+          editDisplayName={editDisplayName}
+          editEventDate={editEventDate}
+          editIsPinned={editIsPinned}
+          editCoverImage={editCoverImage}
+          editCoverBusy={editCoverBusy}
+          editVis={editVis}
+          editPasscode={editPasscode}
+          editScope={editScope}
+          visSaving={visSaving}
+          buildShareLink={buildShareLink}
+          onClose={() => setEditingVisAlbum(null)}
+          onDisplayNameChange={setEditDisplayName}
+          onEventDateChange={setEditEventDate}
+          onIsPinnedChange={setEditIsPinned}
+          onCoverClear={() => {
+            setEditCoverImage('');
+            setEditCoverDirty(true);
+          }}
+          onCoverUrlChange={(v) => {
+            setEditCoverImage(v);
+            setEditCoverDirty(true);
+          }}
+          onPickCoverFile={(file) => handlePickCoverFile(file, 'edit')}
+          onVisChange={setEditVis}
+          onPasscodeChange={setEditPasscode}
+          onScopeChange={setEditScope}
+          onCopyShareLink={handleCopyShareLink}
+          onSave={handleSaveVisibility}
+        />
       )}
 
       {/* ================= MODAL: TẢI ẢNH MÃ QR (PNG) ================= */}

@@ -1,4 +1,4 @@
-import { Env, jsonResponse } from '../../types';
+import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
 import { requireAdmin } from '../../lib/auth';
 import { getAppSettings, setAppSetting } from '../../lib/db';
 
@@ -15,34 +15,34 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   if ('error' in auth) return auth.error;
 
   if (!env.ADMIN_DB) {
-    return jsonResponse({ error: 'Chưa gắn Cloudflare D1 database (ADMIN_DB).' }, 503);
+    return errorResponse('Chưa gắn Cloudflare D1 database (ADMIN_DB).', 503, 'MISSING_D1');
   }
 
-  let body: { allow_all_albums?: unknown; enable_bib_search?: unknown };
-  try {
-    body = (await request.json()) as { allow_all_albums?: unknown; enable_bib_search?: unknown };
-  } catch {
-    return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
-  }
+  const parsed = await parseJsonBody<{
+    allow_all_albums?: unknown;
+    enable_bib_search?: unknown;
+  }>(request);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   const updates: Array<{ key: string; val: string }> = [];
   if (body.allow_all_albums !== undefined) {
     if (typeof body.allow_all_albums !== 'boolean') {
-      return jsonResponse({ error: 'allow_all_albums phải là boolean.' }, 400);
+      return errorResponse('allow_all_albums phải là boolean.', 400);
     }
     updates.push({ key: 'allow_all_albums', val: body.allow_all_albums ? '1' : '0' });
   }
 
   if (body.enable_bib_search !== undefined) {
     if (typeof body.enable_bib_search !== 'boolean') {
-      return jsonResponse({ error: 'enable_bib_search phải là boolean.' }, 400);
+      return errorResponse('enable_bib_search phải là boolean.', 400);
     }
     updates.push({ key: 'enable_bib_search', val: body.enable_bib_search ? '1' : '0' });
   }
 
   if (updates.length === 0) {
-    return jsonResponse(
-      { error: 'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums hoặc enable_bib_search).' },
+    return errorResponse(
+      'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums hoặc enable_bib_search).',
       400
     );
   }
