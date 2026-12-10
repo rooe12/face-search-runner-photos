@@ -898,7 +898,7 @@ export default function App() {
                   </span>
                 )}
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {albums.map((alb) => {
                   const active = selectedAlbum === alb.name;
                   return (
@@ -906,37 +906,50 @@ export default function App() {
                       key={alb.name}
                       type="button"
                       onClick={() => handleSelectAlbum(alb.name)}
-                      className={`flex cursor-pointer items-center justify-between rounded-xl border p-3.5 text-left transition ${
+                      className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border text-left transition ${
                         active
-                          ? 'border-[#E94E24] bg-[#FFF1EC]/60'
+                          ? 'border-[#E94E24] bg-[#FFF1EC]/60 ring-1 ring-[#E94E24]/30'
                           : 'border-[#E8E6DF] bg-[#FAF9F6] hover:border-[#D5D2C9] hover:bg-white'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <p className="flex items-center gap-1 truncate text-xs font-extrabold text-[#111418]">
-                          {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
-                          <span className="truncate">{alb.display_name || alb.name}</span>
-                        </p>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
-                          {alb.event_date ? `${alb.event_date} • ` : ''}
-                          {typeof alb.count === 'number'
-                            ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt`
-                            : ''}
-                        </p>
+                      {alb.cover_image_url && (
+                        <div className="aspect-[16/9] w-full overflow-hidden bg-[#EFECE4]">
+                          <img
+                            src={alb.cover_image_url}
+                            alt={alb.display_name || alb.name}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          />
+                        </div>
+                      )}
+                      <div className="flex w-full items-center justify-between gap-2 p-3.5">
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1 truncate text-xs font-extrabold text-[#111418]">
+                            {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
+                            <span className="truncate">{alb.display_name || alb.name}</span>
+                          </p>
+                          <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                            {alb.event_date ? `${alb.event_date} • ` : ''}
+                            {typeof alb.count === 'number'
+                              ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt`
+                              : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                            active
+                              ? 'bg-[#E94E24] text-white'
+                              : 'bg-white text-[#5A6270] border border-[#E8E6DF]'
+                          }`}
+                        >
+                          {active ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                        </span>
                       </div>
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                          active
-                            ? 'bg-[#E94E24] text-white'
-                            : 'bg-white text-[#5A6270] border border-[#E8E6DF]'
-                        }`}
-                      >
-                        {active ? (
-                          <Check className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        )}
-                      </span>
                     </button>
                   );
                 })}
@@ -1016,28 +1029,39 @@ export default function App() {
                       key={alb.name}
                       type="button"
                       onClick={() => handleSelectAlbum(alb.name)}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
                         isActive
                           ? 'bg-[#FFF1EC] font-bold text-[#CC3D16] ring-1 ring-[#E94E24]/40'
                           : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
                       }`}
                     >
-                      <span className="min-w-0">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
-                          {alb.visibility === 'private' && (
-                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
-                          )}
-                          {alb.visibility === 'unlisted' && (
-                            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
-                          )}
-                          <span className="truncate">{alb.display_name || alb.name}</span>
-                        </span>
-                        {alb.event_date && (
-                          <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
-                            {alb.event_date}
-                          </span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        {alb.cover_image_url && (
+                          <img
+                            src={alb.cover_image_url}
+                            alt={alb.display_name || alb.name}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                          />
                         )}
+                        <span className="min-w-0">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
+                            {alb.visibility === 'private' && (
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                            )}
+                            {alb.visibility === 'unlisted' && (
+                              <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                            )}
+                            <span className="truncate">{alb.display_name || alb.name}</span>
+                          </span>
+                          {alb.event_date && (
+                            <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                              {alb.event_date}
+                            </span>
+                          )}
+                        </span>
                       </span>
                       {typeof alb.count === 'number' && (
                         <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
@@ -1193,41 +1217,54 @@ export default function App() {
                     key={alb.name}
                     type="button"
                     onClick={() => handleSelectAlbum(alb.name, true)}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left shadow-[0_1px_2px_rgba(17,20,24,0.04)] transition ${
+                    className={`flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border text-left shadow-[0_1px_2px_rgba(17,20,24,0.04)] transition ${
                       active
                         ? 'border-[#E94E24] bg-[#FFF1EC]/60'
                         : 'border-[#E8E6DF] bg-white'
                     }`}
                   >
-                    <div className="min-w-0 pr-3">
-                      <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#111418]">
-                        {alb.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />}
-                        {alb.visibility === 'private' && (
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                    {alb.cover_image_url && (
+                      <div className="aspect-[16/9] w-full overflow-hidden bg-[#EFECE4]">
+                        <img
+                          src={alb.cover_image_url}
+                          alt={alb.display_name || alb.name}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex w-full items-center justify-between p-4">
+                      <div className="min-w-0 pr-3">
+                        <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#111418]">
+                          {alb.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />}
+                          {alb.visibility === 'private' && (
+                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                          )}
+                          {alb.visibility === 'unlisted' && (
+                            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                          )}
+                          <span className="truncate">{alb.display_name || alb.name}</span>
+                        </p>
+                        <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
+                          {alb.event_date ? `${alb.event_date} • ` : ''}
+                          {typeof alb.count === 'number'
+                            ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục`
+                            : ''}
+                        </p>
+                      </div>
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                          active ? 'bg-[#E94E24] text-white' : 'bg-[#F8F7F4] text-[#5A6270]'
+                        }`}
+                      >
+                        {active ? (
+                          <Check className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
                         )}
-                        {alb.visibility === 'unlisted' && (
-                          <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
-                        )}
-                        <span className="truncate">{alb.display_name || alb.name}</span>
-                      </p>
-                      <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
-                        {alb.event_date ? `${alb.event_date} • ` : ''}
-                        {typeof alb.count === 'number'
-                          ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục`
-                          : ''}
-                      </p>
+                      </span>
                     </div>
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                        active ? 'bg-[#E94E24] text-white' : 'bg-[#F8F7F4] text-[#5A6270]'
-                      }`}
-                    >
-                      {active ? (
-                        <Check className="h-4 w-4" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
-                    </span>
                   </button>
                 );
               })}

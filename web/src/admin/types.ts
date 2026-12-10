@@ -54,6 +54,7 @@ export interface AdminAlbum {
   display_name: string;
   event_date: string;
   is_pinned: boolean;
+  cover_image_url?: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';

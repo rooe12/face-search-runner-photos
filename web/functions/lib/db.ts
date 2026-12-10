@@ -130,6 +130,7 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     `ALTER TABLE albums ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN event_date TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE albums ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of albumAlterStatements) {
     try {
@@ -377,11 +378,81 @@ export interface AlbumAccessMeta {
   display_name: string;
   event_date: string;
   is_pinned: boolean;
+  cover_ref: string;
+  updated_at: string;
   visibility: AlbumVisibility;
   access_token: string;
   access_passcode: string;
   private_scope: PrivateAlbumScope;
   created_by: string;
+}
+
+const MAX_INLINE_COVER_CHARS = 320_000; // ~240KB binary WebP/JPEG tối đa
+
+/**
+ * Chuẩn hóa ảnh bìa đầu vào:
+ * - Chấp nhận ảnh nén dạng data:image/(webp|jpeg|png);base64,... (tối đa ~240KB)
+ * - Tự động chuyển link chia sẻ file Google Drive sang ảnh trực tiếp lh3.googleusercontent.com/d/{id}=w960
+ * - Chấp nhận URL https:// hợp lệ
+ */
+export function normalizeCoverInput(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: '' };
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    return { ok: true, value: '' };
+  }
+
+  if (trimmed.startsWith('data:image/')) {
+    if (!/^data:image\/(?:webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+      return { ok: false, error: 'Định dạng ảnh bìa tải lên không hợp lệ (hỗ trợ JPG, PNG, WebP).' };
+    }
+    if (trimmed.length > MAX_INLINE_COVER_CHARS) {
+      return {
+        ok: false,
+        error: 'Ảnh bìa sau khi nén vẫn vượt quá giới hạn (~240KB). Hãy chọn ảnh nhẹ hơn.',
+      };
+    }
+    return { ok: true, value: trimmed };
+  }
+
+  // Hỗ trợ dán link ảnh trực tiếp từ Google Drive: /file/d/{id}/... hoặc ?id={id}
+  if (/drive\.google\.com/i.test(trimmed)) {
+    const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    const driveId = fileMatch?.[1] || idMatch?.[1];
+    if (driveId) {
+      return { ok: true, value: `https://lh3.googleusercontent.com/d/${driveId}=w960` };
+    }
+  }
+
+  if (/^https:\/\/[^\s<>"]{6,1000}$/i.test(trimmed)) {
+    return { ok: true, value: trimmed };
+  }
+
+  return {
+    ok: false,
+    error: 'Link ảnh bìa phải bắt đầu bằng https:// (hoặc tải trực tiếp file ảnh JPG/PNG/WebP).',
+  };
+}
+
+export function resolvePublicCoverUrl(
+  albumId: number,
+  coverRef: string,
+  updatedAt?: string,
+  accessKey?: string
+): string {
+  const ref = (coverRef || '').trim();
+  if (!ref) return '';
+  if (ref === '__inline__' || ref.startsWith('data:image/')) {
+    const params = new URLSearchParams();
+    if (updatedAt) params.set('v', updatedAt);
+    if (accessKey) params.set('key', accessKey);
+    const qs = params.toString();
+    return `/api/albums/cover/${albumId}${qs ? `?${qs}` : ''}`;
+  }
+  return ref;
 }
 
 export function normalizeVisibility(raw: unknown): AlbumVisibility {
@@ -536,7 +607,8 @@ export async function getAlbumAccessMap(
     await ensureAdminSchema(db);
     const { results } = await db
       .prepare(
-        `SELECT id, album_name, display_name, event_date, is_pinned,
+        `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
+                CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
                 visibility, access_token, access_passcode, private_scope, created_by
          FROM albums`
       )
@@ -546,6 +618,8 @@ export async function getAlbumAccessMap(
         display_name: string;
         event_date: string;
         is_pinned: number;
+        updated_at: string;
+        cover_ref: string;
         visibility: string;
         access_token: string;
         access_passcode: string;
@@ -560,6 +634,8 @@ export async function getAlbumAccessMap(
         display_name: (row.display_name || '').trim(),
         event_date: (row.event_date || '').trim(),
         is_pinned: Boolean(row.is_pinned),
+        cover_ref: (row.cover_ref || '').trim(),
+        updated_at: (row.updated_at || '').trim(),
         visibility: normalizeVisibility(row.visibility),
         access_token: row.access_token || '',
         access_passcode: row.access_passcode || '',

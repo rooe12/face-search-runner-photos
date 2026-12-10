@@ -12,6 +12,7 @@ import {
   FolderPlus,
   Globe,
   Hash,
+  ImagePlus,
   Images,
   KeyRound,
   LayoutDashboard,
@@ -37,6 +38,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
+import { compressCoverImageToDataUrl } from '../utils/image';
 import { QrPosterModal } from './QrPosterModal';
 import {
   AdminAlbum,
@@ -203,15 +205,20 @@ export function AdminPage() {
   // Thông tin bổ sung & chế độ hiển thị khi tạo giải mới
   const [newEventDate, setNewEventDate] = useState('');
   const [newIsPinned, setNewIsPinned] = useState(false);
+  const [newCoverImage, setNewCoverImage] = useState('');
+  const [newCoverBusy, setNewCoverBusy] = useState(false);
   const [newVisibility, setNewVisibility] = useState<AlbumVisibility>('public');
   const [newAccessPasscode, setNewAccessPasscode] = useState('');
   const [newPrivateScope, setNewPrivateScope] = useState<PrivateAlbumScope>('all_accounts');
 
-  // Modal cài đặt giải chạy (tên hiển thị, ngày, ghim, chế độ hiển thị)
+  // Modal cài đặt giải chạy (tên hiển thị, ngày, ghim, ảnh bìa, chế độ hiển thị)
   const [editingVisAlbum, setEditingVisAlbum] = useState<AdminAlbum | null>(null);
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editEventDate, setEditEventDate] = useState('');
   const [editIsPinned, setEditIsPinned] = useState(false);
+  const [editCoverImage, setEditCoverImage] = useState('');
+  const [editCoverDirty, setEditCoverDirty] = useState(false);
+  const [editCoverBusy, setEditCoverBusy] = useState(false);
   const [editVis, setEditVis] = useState<AlbumVisibility>('public');
   const [editPasscode, setEditPasscode] = useState('');
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
@@ -416,6 +423,9 @@ export function AdminPage() {
         if (newIsPinned) {
           payload.is_pinned = true;
         }
+        if (newCoverImage.trim()) {
+          payload.cover_image = newCoverImage.trim();
+        }
         payload.visibility = newVisibility;
         if (newVisibility === 'unlisted' && newAccessPasscode.trim()) {
           payload.access_passcode = newAccessPasscode.trim();
@@ -443,6 +453,7 @@ export function AdminPage() {
       setSourceLabel('');
       setNewEventDate('');
       setNewIsPinned(false);
+      setNewCoverImage('');
       setNewAccessPasscode('');
       setExpandedAlbumIds((prev) => new Set(prev).add(res.album.id));
       toast.success(
@@ -453,6 +464,27 @@ export function AdminPage() {
       toast.error(err instanceof Error ? err.message : 'Không thể kích hoạt quét link Drive.');
     } finally {
       setAlbumSubmitting(false);
+    }
+  };
+
+  const handlePickCoverFile = async (file: File | undefined, mode: 'new' | 'edit') => {
+    if (!file) return;
+    if (mode === 'new') setNewCoverBusy(true);
+    else setEditCoverBusy(true);
+    try {
+      const dataUrl = await compressCoverImageToDataUrl(file);
+      if (mode === 'new') {
+        setNewCoverImage(dataUrl);
+      } else {
+        setEditCoverImage(dataUrl);
+        setEditCoverDirty(true);
+      }
+      toast.success('Đã nén ảnh bìa thành công!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể xử lý file ảnh bìa.');
+    } finally {
+      if (mode === 'new') setNewCoverBusy(false);
+      else setEditCoverBusy(false);
     }
   };
 
@@ -485,6 +517,8 @@ export function AdminPage() {
     setEditDisplayName(album.display_name || album.album_name);
     setEditEventDate(album.event_date || '');
     setEditIsPinned(Boolean(album.is_pinned));
+    setEditCoverImage(album.cover_image_url || '');
+    setEditCoverDirty(false);
     setEditVis(album.visibility || 'public');
     setEditPasscode(album.access_passcode || '');
     setEditScope(album.private_scope || 'all_accounts');
@@ -494,26 +528,32 @@ export function AdminPage() {
     if (!editingVisAlbum || visSaving) return;
     setVisSaving(true);
     try {
+      const patchPayload: Record<string, unknown> = {
+        display_name: editDisplayName.trim(),
+        event_date: editEventDate.trim(),
+        is_pinned: editIsPinned,
+        visibility: editVis,
+        access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
+        private_scope: editScope,
+        regenerate_token: regenerateToken,
+      };
+      if (editCoverDirty) {
+        patchPayload.cover_image = editCoverImage.trim();
+      }
+
       const res = await apiFetch<{
         ok: boolean;
         display_name: string;
         event_date: string;
         is_pinned: boolean;
+        cover_image_url?: string;
         visibility: AlbumVisibility;
         access_token: string;
         access_passcode: string;
         private_scope: PrivateAlbumScope;
       }>(`/api/admin/albums/${editingVisAlbum.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          display_name: editDisplayName.trim(),
-          event_date: editEventDate.trim(),
-          is_pinned: editIsPinned,
-          visibility: editVis,
-          access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
-          private_scope: editScope,
-          regenerate_token: regenerateToken,
-        }),
+        body: JSON.stringify(patchPayload),
       });
 
       const updated: AdminAlbum = {
@@ -521,6 +561,7 @@ export function AdminPage() {
         display_name: res.display_name,
         event_date: res.event_date,
         is_pinned: res.is_pinned,
+        cover_image_url: res.cover_image_url ?? editingVisAlbum.cover_image_url,
         visibility: res.visibility,
         access_token: res.access_token,
         access_passcode: res.access_passcode,
@@ -1448,6 +1489,74 @@ export function AdminPage() {
                       <span>Ghim giải này lên đầu trang chủ</span>
                     </label>
                   </div>
+
+                  {/* Ảnh bìa giải chạy */}
+                  <div className="sm:col-span-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 text-xs font-extrabold text-[#111418]">
+                        <ImagePlus className="h-3.5 w-3.5 text-[#E94E24]" />
+                        <span>Ảnh bìa giải chạy (tùy chọn — hiển thị trên thẻ giải ở trang chủ)</span>
+                      </label>
+                      {newCoverImage && (
+                        <button
+                          type="button"
+                          onClick={() => setNewCoverImage('')}
+                          className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
+                        >
+                          Xóa ảnh bìa
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-center">
+                      {newCoverImage ? (
+                        <img
+                          src={newCoverImage}
+                          alt="Xem trước ảnh bìa"
+                          referrerPolicy="no-referrer"
+                          className="h-20 w-36 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-20 w-36 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[11px] font-semibold text-[#5A6270]">
+                          Chưa có ảnh bìa
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] px-3 py-1.5 text-xs font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
+                            {newCoverBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <ImagePlus className="h-3.5 w-3.5" />
+                            )}
+                            <span>{newCoverBusy ? 'Đang nén...' : 'Chọn ảnh từ máy'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              disabled={newCoverBusy}
+                              onChange={(e) => {
+                                handlePickCoverFile(e.target.files?.[0], 'new');
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <span className="text-[11px] text-[#5A6270]">
+                            Tự nén siêu nhẹ WebP/JPG (~50KB) • hoặc dán link ảnh:
+                          </span>
+                        </div>
+
+                        <input
+                          type="url"
+                          value={newCoverImage.startsWith('data:') ? '' : newCoverImage}
+                          onChange={(e) => setNewCoverImage(e.target.value)}
+                          placeholder="Hoặc dán link ảnh https://... hoặc link file Google Drive"
+                          className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1698,6 +1807,15 @@ export function AdminPage() {
                                     <ChevronRight className="h-3.5 w-3.5" />
                                   )}
                                 </span>
+                                {alb.cover_image_url && (
+                                  <img
+                                    src={alb.cover_image_url}
+                                    alt={alb.display_name || alb.album_name}
+                                    referrerPolicy="no-referrer"
+                                    loading="lazy"
+                                    className="h-10 w-14 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                                  />
+                                )}
                                 <div>
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {alb.is_pinned && (
@@ -1896,6 +2014,15 @@ export function AdminPage() {
                               <ChevronRight className="h-3.5 w-3.5" />
                             )}
                           </span>
+                          {alb.cover_image_url && (
+                            <img
+                              src={alb.cover_image_url}
+                              alt={alb.display_name || alb.album_name}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              className="h-10 w-14 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                            />
+                          )}
                           <div className="min-w-0">
                             <h3 className="flex items-center gap-1 truncate text-sm font-extrabold text-[#111418]">
                               {alb.is_pinned && (
@@ -2492,6 +2619,78 @@ export function AdminPage() {
                     <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
                     <span>Ghim lên đầu</span>
                   </label>
+                </div>
+              </div>
+
+              {/* Đổi / Xóa ảnh bìa */}
+              <div className="border-t border-[#E8E6DF] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-[#111418]">
+                    <ImagePlus className="h-3.5 w-3.5 text-[#E94E24]" />
+                    <span>Ảnh bìa giải chạy</span>
+                  </label>
+                  {editCoverImage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditCoverImage('');
+                        setEditCoverDirty(true);
+                      }}
+                      className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
+                    >
+                      Gỡ ảnh bìa
+                    </button>
+                  )}
+                </div>
+
+                <div className="mt-2 flex items-center gap-3">
+                  {editCoverImage ? (
+                    <img
+                      src={editCoverImage}
+                      alt="Ảnh bìa"
+                      referrerPolicy="no-referrer"
+                      className="h-16 w-28 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[10px] font-semibold text-[#5A6270]">
+                      Chưa có bìa
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
+                      {editCoverBusy ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <ImagePlus className="h-3 w-3" />
+                      )}
+                      <span>{editCoverBusy ? 'Đang nén...' : 'Tải ảnh mới'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        disabled={editCoverBusy}
+                        onChange={(e) => {
+                          handlePickCoverFile(e.target.files?.[0], 'edit');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      value={
+                        editCoverImage.startsWith('data:') || editCoverImage.startsWith('/api/')
+                          ? ''
+                          : editCoverImage
+                      }
+                      onChange={(e) => {
+                        setEditCoverImage(e.target.value);
+                        setEditCoverDirty(true);
+                      }}
+                      placeholder="Hoặc dán link ảnh https:// / Google Drive"
+                      className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

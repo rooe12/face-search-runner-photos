@@ -10,6 +10,7 @@ import {
   AlbumVisibility,
   getAlbumAccessMap,
   getAppSettings,
+  resolvePublicCoverUrl,
   timingSafeEqualStr,
 } from '../lib/db';
 import { SessionUser, getAuthenticatedUser } from '../lib/auth';
@@ -23,6 +24,7 @@ export interface AlbumSummary {
   display_name?: string;
   event_date?: string;
   is_pinned?: boolean;
+  cover_image_url?: string;
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
@@ -123,6 +125,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const visibleWithMeta: Array<{ item: AlbumSummary; id: number; eventDate: string; pinned: boolean }> = [];
   for (const item of rawList) {
     const meta = accessMap.get(item.name);
+    const coverUrl = meta
+      ? resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at)
+      : '';
     if (!meta || meta.visibility === 'public') {
       visibleWithMeta.push({
         item: {
@@ -130,6 +135,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           display_name: meta?.display_name || item.name,
           event_date: meta?.event_date || '',
           is_pinned: Boolean(meta?.is_pinned),
+          cover_image_url: coverUrl,
           count: item.count,
           visibility: 'public',
         },
@@ -145,6 +151,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             display_name: meta.display_name || item.name,
             event_date: meta.event_date || '',
             is_pinned: Boolean(meta.is_pinned),
+            cover_image_url: coverUrl,
             count: item.count,
             visibility: 'private',
           },
@@ -193,6 +200,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             display_name: label,
             event_date: meta.event_date || '',
             is_pinned: Boolean(meta.is_pinned),
+            cover_image_url: resolvePublicCoverUrl(
+              meta.id,
+              meta.cover_ref,
+              meta.updated_at,
+              requestedKey || meta.access_token
+            ),
             count: faceCount,
             visibility: 'unlisted',
             requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
@@ -208,6 +221,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             display_name: label,
             event_date: meta.event_date || '',
             is_pinned: Boolean(meta.is_pinned),
+            cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
             count: faceCount,
             visibility: 'private',
             requires_passcode: false,
@@ -223,6 +237,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           display_name: label,
           event_date: meta.event_date || '',
           is_pinned: Boolean(meta.is_pinned),
+          cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
           count: faceCount,
           visibility: 'public',
           requires_passcode: false,

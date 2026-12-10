@@ -58,6 +58,47 @@ export async function prepareSelfieForUpload(file: File): Promise<PreparedSelfie
   }
 }
 
+/**
+ * Nén ảnh bìa giải chạy (tỷ lệ ngang / cạnh dài tối đa 960px, WebP hoặc JPEG ~30–90KB)
+ * để lưu trực tiếp 0đ trên Cloudflare D1 và tải siêu nhanh qua 4G.
+ */
+export async function compressCoverImageToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const MAX_WIDTH = 960;
+    const MAX_HEIGHT = 640;
+    const scale = Math.min(1, MAX_WIDTH / bitmap.width, MAX_HEIGHT / bitmap.height);
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Trình duyệt không hỗ trợ xử lý ảnh bìa.');
+    }
+    ctx.drawImage(bitmap, 0, 0, w, h);
+
+    // Ưu tiên WebP siêu nhẹ, fallback JPEG nếu trình duyệt không hỗ trợ encode WebP
+    let dataUrl = canvas.toDataURL('image/webp', 0.8);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    }
+
+    // Nếu ảnh vẫn lớn hơn ~220KB, giảm chất lượng thêm một mức
+    if (dataUrl.length > 290_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    }
+    if (dataUrl.length > 315_000) {
+      throw new Error('Ảnh bìa quá nặng sau khi nén. Hãy chọn ảnh dung lượng nhỏ hơn.');
+    }
+    return dataUrl;
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function buildDriveDownloadUrl(driveFileId: string): string {
   return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveFileId)}`;
 }

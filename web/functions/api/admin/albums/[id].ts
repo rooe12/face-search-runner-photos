@@ -10,9 +10,11 @@ import {
   PrivateAlbumScope,
   generateAccessToken,
   getAppSettings,
+  normalizeCoverInput,
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
+  resolvePublicCoverUrl,
 } from '../../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../../lib/auth';
 
@@ -22,6 +24,8 @@ interface AlbumRow {
   display_name?: string;
   event_date?: string;
   is_pinned?: number;
+  cover_image?: string;
+  updated_at?: string;
   drive_folder_id: string;
   drive_url: string;
   status: string;
@@ -55,7 +59,7 @@ function canManageAlbum(
   return true;
 }
 
-// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, chế độ hiển thị (không cần quét lại ảnh)
+// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, chế độ hiển thị (không cần quét lại ảnh)
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
@@ -85,6 +89,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     display_name?: string;
     event_date?: string;
     is_pinned?: boolean;
+    cover_image?: string;
     visibility?: AlbumVisibility;
     access_passcode?: string;
     private_scope?: PrivateAlbumScope;
@@ -108,6 +113,15 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const nextIsPinned =
     body.is_pinned !== undefined ? (body.is_pinned ? 1 : 0) : album.is_pinned ? 1 : 0;
+
+  let nextCoverImage = album.cover_image || '';
+  if (body.cover_image !== undefined) {
+    const checked = normalizeCoverInput(body.cover_image);
+    if (!checked.ok) {
+      return jsonResponse({ error: checked.error }, 400);
+    }
+    nextCoverImage = checked.value;
+  }
 
   const nextVisibility =
     body.visibility !== undefined
@@ -133,11 +147,13 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     nextToken = generateAccessToken(24);
   }
 
+  const nowTag = String(Date.now());
   await env.ADMIN_DB!.prepare(
     `UPDATE albums
      SET display_name = ?,
          event_date = ?,
          is_pinned = ?,
+         cover_image = ?,
          visibility = ?,
          access_token = ?,
          access_passcode = ?,
@@ -149,6 +165,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       nextDisplayName,
       nextEventDate,
       nextIsPinned,
+      nextCoverImage,
       nextVisibility,
       nextToken,
       nextVisibility === 'unlisted' ? nextPasscode : '',
@@ -164,6 +181,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     display_name: nextDisplayName,
     event_date: nextEventDate,
     is_pinned: Boolean(nextIsPinned),
+    cover_image_url: resolvePublicCoverUrl(album.id, nextCoverImage, nowTag, nextToken),
     visibility: nextVisibility,
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',

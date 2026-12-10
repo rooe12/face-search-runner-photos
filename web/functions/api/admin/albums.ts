@@ -11,9 +11,11 @@ import {
   extractMultipleDriveFolderIds,
   generateAccessToken,
   getAppSettings,
+  normalizeCoverInput,
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
+  resolvePublicCoverUrl,
 } from '../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../lib/auth';
 
@@ -26,6 +28,7 @@ interface AlbumRow {
   display_name?: string;
   event_date?: string;
   is_pinned?: number;
+  cover_ref?: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -114,7 +117,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const [dbAlbums, dbSources, bibCounts, pcStats] = await Promise.all([
     env.ADMIN_DB!.prepare(
-      'SELECT * FROM albums ORDER BY is_pinned DESC, event_date DESC, id DESC'
+      `SELECT id, album_name, display_name, event_date, is_pinned,
+              CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
+              drive_folder_id, drive_url, status,
+              total_photos, processed_photos, indexed_photos, indexed_faces,
+              no_face_photos, error_count, error_message,
+              created_by, created_at, updated_at, completed_at,
+              visibility, access_token, access_passcode, private_scope
+       FROM albums
+       ORDER BY is_pinned DESC, event_date DESC, id DESC`
     ).all<AlbumRow>(),
     env.ADMIN_DB!.prepare('SELECT * FROM album_sources ORDER BY id ASC').all<AlbumSourceRow>(),
     env.ADMIN_DB!.prepare(
@@ -141,7 +152,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         `INSERT OR IGNORE INTO albums
           (album_name, drive_folder_id, drive_url, status, indexed_faces, created_by, completed_at)
          VALUES (?, '', '', 'done', ?, 'system-sync', datetime('now'))
-         RETURNING *`
+         RETURNING id, album_name, display_name, event_date, is_pinned,
+                   '' AS cover_ref, drive_folder_id, drive_url, status,
+                   total_photos, processed_photos, indexed_photos, indexed_faces,
+                   no_face_photos, error_count, error_message,
+                   created_by, created_at, updated_at, completed_at,
+                   visibility, access_token, access_passcode, private_scope`
       )
         .bind(nsName, faceCount)
         .first<AlbumRow>();
@@ -182,19 +198,23 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return true;
   });
 
-  const enriched = visibleRows.map((row) => ({
-    ...row,
-    display_name: (row.display_name || '').trim(),
-    event_date: (row.event_date || '').trim(),
-    is_pinned: Boolean(row.is_pinned),
-    visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
-    access_token: row.access_token || '',
-    access_passcode: row.access_passcode || '',
-    private_scope: normalizePrivateScope(row.private_scope) as PrivateAlbumScope,
-    pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
-    bib_count: bibCountByAlbum.get(row.id) ?? 0,
-    sources: sourcesByAlbum.get(row.id) || [],
-  }));
+  const enriched = visibleRows.map((row) => {
+    const { cover_ref, ...rest } = row;
+    return {
+      ...rest,
+      display_name: (row.display_name || '').trim(),
+      event_date: (row.event_date || '').trim(),
+      is_pinned: Boolean(row.is_pinned),
+      cover_image_url: resolvePublicCoverUrl(row.id, cover_ref || '', row.updated_at, row.access_token || ''),
+      visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
+      access_token: row.access_token || '',
+      access_passcode: row.access_passcode || '',
+      private_scope: normalizePrivateScope(row.private_scope) as PrivateAlbumScope,
+      pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
+      bib_count: bibCountByAlbum.get(row.id) ?? 0,
+      sources: sourcesByAlbum.get(row.id) || [],
+    };
+  });
 
   const usagePercent = Math.min(
     100,
@@ -241,6 +261,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     album_name?: string;
     event_date?: string;
     is_pinned?: boolean;
+    cover_image?: string;
     drive_url?: string;
     drive_urls?: string | string[];
     source_label?: string;
@@ -275,6 +296,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       400
     );
   }
+
+  const coverCheck = normalizeCoverInput(body.cover_image);
+  if (!coverCheck.ok) {
+    return jsonResponse({ error: coverCheck.error }, 400);
+  }
+  const normalizedCover = coverCheck.value;
 
   const appSettings = await getAppSettings(env.ADMIN_DB);
 
@@ -329,9 +356,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     album = await env.ADMIN_DB!.prepare(
       `INSERT INTO albums
-        (album_name, display_name, event_date, is_pinned, drive_folder_id, drive_url, status, created_by,
+        (album_name, display_name, event_date, is_pinned, cover_image, drive_folder_id, drive_url, status, created_by,
          visibility, access_token, access_passcode, private_scope)
-       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
        RETURNING *`
     )
       .bind(
@@ -339,6 +366,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         customAlbumName,
         customEventDate,
         customIsPinned,
+        normalizedCover,
         folderIds[0],
         `https://drive.google.com/drive/folders/${folderIds[0]}`,
         auth.user.username,
@@ -348,6 +376,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         requestedPrivateScope
       )
       .first<AlbumRow>();
+  } else if (normalizedCover) {
+    await env.ADMIN_DB!.prepare(
+      `UPDATE albums SET cover_image = ?, updated_at = datetime('now') WHERE id = ?`
+    )
+      .bind(normalizedCover, album.id)
+      .run();
   }
 
   if (!album) {
