@@ -11,6 +11,7 @@ import {
 import { SearchResultItem } from '../types';
 import {
   buildDriveDownloadUrl,
+  buildDriveThumbnailFallbackUrl,
   buildDriveViewUrl,
   formatScorePercent,
   formatTakenAt,
@@ -122,9 +123,18 @@ export function LightboxModal({
         )}
 
         <img
+          key={item.drive_file_id}
           src={item.thumbnail_url}
           alt={`Ảnh chạy bộ số ${currentIndex + 1}`}
+          referrerPolicy="no-referrer"
           onClick={(e) => e.stopPropagation()}
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (!img.dataset.fallback) {
+              img.dataset.fallback = '1';
+              img.src = buildDriveThumbnailFallbackUrl(item.drive_file_id);
+            }
+          }}
           className="max-h-[72dvh] max-w-full rounded-lg object-contain shadow-2xl"
         />
 

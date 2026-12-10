@@ -303,7 +303,7 @@ export default function App() {
               </div>
               <h3 className="text-sm font-bold text-[#13161B]">Ánh sáng rõ ràng</h3>
               <p className="mt-1 text-xs leading-relaxed text-[#5A6270]">
-                Tránh ngược nắng gắt. Ảnh xem trước tải cực nhẹ từ Cloudflare R2, tiết kiệm dung lượng 4G.
+                Tránh ngược nắng gắt. Ảnh xem trước tự nén siêu nhẹ, tiết kiệm dung lượng 4G trên đường chạy.
               </p>
             </div>
 
@@ -321,7 +321,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#E6E4DD] bg-white/60 py-4 text-center text-xs text-[#5A6270]">
-        Ảnh gốc lưu trực tiếp trên Google Drive • Xem trước tốc độ cao qua Cloudflare R2
+        Ảnh gốc lưu trực tiếp trên Google Drive • Tìm kiếm tức thì trên Cloudflare Edge
       </footer>
 
       <LightboxModal

@@ -66,6 +66,10 @@ export function buildDriveViewUrl(driveFileId: string): string {
   return `https://drive.google.com/file/d/${encodeURIComponent(driveFileId)}/view`;
 }
 
+export function buildDriveThumbnailFallbackUrl(driveFileId: string): string {
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveFileId)}&sz=w600`;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;

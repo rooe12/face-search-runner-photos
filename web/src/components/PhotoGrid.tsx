@@ -3,6 +3,7 @@ import { Clock, Download, Maximize2 } from 'lucide-react';
 import { SearchResultItem } from '../types';
 import {
   buildDriveDownloadUrl,
+  buildDriveThumbnailFallbackUrl,
   formatScorePercent,
   formatTakenAt,
 } from '../utils/image';
@@ -24,6 +25,8 @@ function PhotoCard({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [imgSrc, setImgSrc] = useState(item.thumbnail_url);
+  const [triedFallback, setTriedFallback] = useState(false);
   const scorePercent = formatScorePercent(item.score);
   const formattedTime = formatTakenAt(item.taken_at);
 
@@ -46,14 +49,20 @@ function PhotoCard({
             </div>
           ) : (
             <img
-              src={item.thumbnail_url}
+              src={imgSrc}
               alt={`Ảnh chạy bộ khớp ${scorePercent}%`}
               loading="lazy"
               decoding="async"
+              referrerPolicy="no-referrer"
               onLoad={() => setLoaded(true)}
               onError={() => {
-                setFailed(true);
-                setLoaded(true);
+                if (!triedFallback) {
+                  setTriedFallback(true);
+                  setImgSrc(buildDriveThumbnailFallbackUrl(item.drive_file_id));
+                } else {
+                  setFailed(true);
+                  setLoaded(true);
+                }
               }}
               className={`block w-full object-cover transition duration-300 group-hover:scale-[1.02] ${
                 loaded ? 'opacity-100' : 'h-0 opacity-0'

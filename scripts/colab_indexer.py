@@ -414,20 +414,26 @@ def make_vector_id(drive_file_id: str, face_index: int) -> str:
     return f"{drive_file_id}:{face_index}"
 
 
+def has_r2_config(cfg: IndexerConfig) -> bool:
+    return all(
+        [
+            cfg.r2_account_id.strip(),
+            cfg.r2_access_key_id.strip(),
+            cfg.r2_secret_access_key.strip(),
+            cfg.r2_bucket_name.strip(),
+            cfg.r2_public_url.strip(),
+        ]
+    )
+
+
+def build_drive_thumbnail_url(drive_file_id: str, max_edge: int = 600) -> str:
+    return f"https://lh3.googleusercontent.com/d/{drive_file_id}=w{max_edge}"
+
+
 def validate_config(cfg: IndexerConfig) -> None:
     missing = []
     if not cfg.drive_folder_path and not cfg.drive_folder_id:
         missing.append("DRIVE_FOLDER_PATH hoặc DRIVE_FOLDER_ID")
-    if not cfg.r2_account_id:
-        missing.append("R2_ACCOUNT_ID")
-    if not cfg.r2_access_key_id:
-        missing.append("R2_ACCESS_KEY_ID")
-    if not cfg.r2_secret_access_key:
-        missing.append("R2_SECRET_ACCESS_KEY")
-    if not cfg.r2_bucket_name:
-        missing.append("R2_BUCKET_NAME")
-    if not cfg.r2_public_url:
-        missing.append("R2_PUBLIC_URL")
     if not cfg.pinecone_api_key:
         missing.append("PINECONE_API_KEY")
     if not cfg.pinecone_index_name and not cfg.pinecone_index_host:
@@ -497,8 +503,16 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, object]:
         }
 
     face_app = init_insightface(cfg)
-    r2_client = build_r2_client(cfg)
-    r2_public_base = cfg.r2_public_url.rstrip("/")
+    use_r2 = has_r2_config(cfg)
+    r2_client = build_r2_client(cfg) if use_r2 else None
+    r2_public_base = cfg.r2_public_url.rstrip("/") if use_r2 else ""
+    if use_r2:
+        logger.info("Chế độ thumbnail: Cloudflare R2 (%s)", r2_public_base)
+    else:
+        logger.info(
+            "Chế độ thumbnail: Google Drive CDN (0đ, không cần Cloudflare R2) — https://lh3.googleusercontent.com/d/<id>=w%d",
+            cfg.thumb_max_edge,
+        )
 
     stats: Dict[str, object] = {
         "total_files": len(all_files),
@@ -507,6 +521,7 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, object]:
         "indexed_faces": 0,
         "no_face": 0,
         "errors": 0,
+        "thumbnail_mode": "cloudflare_r2" if use_r2 else "google_drive",
         "pinecone_index_host": pinecone_host,
     }
 
@@ -549,7 +564,7 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, object]:
 
             if not valid_faces:
                 stats["no_face"] = int(stats["no_face"]) + 1
-                if not cfg.skip_no_face_thumbnail:
+                if use_r2 and r2_client is not None and not cfg.skip_no_face_thumbnail:
                     thumb_bytes = make_webp_thumbnail(
                         pil_upright, cfg.thumb_max_edge, cfg.thumb_quality
                     )
@@ -574,17 +589,23 @@ def run_indexing(cfg: IndexerConfig) -> Dict[str, object]:
                 )
                 continue
 
-            # Tạo thumbnail WebP siêu nhẹ và upload lên Cloudflare R2
-            thumb_bytes = make_webp_thumbnail(pil_upright, cfg.thumb_max_edge, cfg.thumb_quality)
-            object_key = f"{album_slug}/{item.file_id}.webp"
-            r2_client.put_object(
-                Bucket=cfg.r2_bucket_name,
-                Key=object_key,
-                Body=thumb_bytes,
-                ContentType="image/webp",
-                CacheControl="public, max-age=31536000, immutable",
-            )
-            thumbnail_url = f"{r2_public_base}/{object_key}"
+            if use_r2 and r2_client is not None:
+                # Tạo thumbnail WebP siêu nhẹ và upload lên Cloudflare R2
+                thumb_bytes = make_webp_thumbnail(
+                    pil_upright, cfg.thumb_max_edge, cfg.thumb_quality
+                )
+                object_key = f"{album_slug}/{item.file_id}.webp"
+                r2_client.put_object(
+                    Bucket=cfg.r2_bucket_name,
+                    Key=object_key,
+                    Body=thumb_bytes,
+                    ContentType="image/webp",
+                    CacheControl="public, max-age=31536000, immutable",
+                )
+                thumbnail_url = f"{r2_public_base}/{object_key}"
+            else:
+                # Chế độ 0đ không cần thẻ/R2: dùng trực tiếp thumbnail CDN của Google Drive
+                thumbnail_url = build_drive_thumbnail_url(item.file_id, cfg.thumb_max_edge)
 
             for face_idx, face in enumerate(valid_faces):
                 normed = getattr(face, "normed_embedding", None)
