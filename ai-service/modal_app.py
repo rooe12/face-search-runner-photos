@@ -1,14 +1,18 @@
 """
-Tùy chọn triển khai AI Embedding Service miễn phí trên Modal.com (scale-to-zero,
-tặng $30/tháng miễn phí, khởi động cực nhanh và có thể chạy CPU hoặc GPU T4).
+Modal.com Serverless AI Service + Background Google Drive Indexer cho RunSnap.
 
-Cách deploy:
-  1. pip install modal
-  2. modal setup
-  3. cd ai-service && modal deploy modal_app.py
-  4. Copy URL trả về dạng: https://<workspace>--runner-face-embed-fastapi-app.modal.run/embed
-     và điền vào biến môi trường AI_EMBED_API_URL trên Cloudflare Pages.
+Cung cấp 2 dịch vụ trên cùng 1 image InsightFace buffalo_l (scale-to-zero, $30/tháng miễn phí):
+  1. fastapi_app: API /embed (nhận diện selfie) và /health
+  2. trigger_index: Webhook nhận lệnh quét thư mục Google Drive từ trang Admin (/admin),
+     chạy nền song song nhiều worker và gửi tiến độ thời gian thực về Cloudflare D1.
+
+Deploy:
+  cd ai-service && modal deploy modal_app.py
 """
+
+from __future__ import annotations
+
+from typing import Any, Dict, List
 
 import modal
 
@@ -25,6 +29,7 @@ image = (
         "opencv-python-headless==4.11.0.86",
         "numpy==1.26.4",
         "Pillow==11.2.1",
+        "requests==2.32.3",
     )
     .run_commands(
         "python -c \"from insightface.app import FaceAnalysis; "
@@ -53,3 +58,327 @@ def fastapi_app():
     from app import app as web_app
 
     return web_app
+
+
+@app.function(cpu=2.0, memory=2048, timeout=600)
+def index_drive_batch(
+    items: List[Dict[str, Any]],
+    album_name: str,
+    pinecone_host: str,
+    pinecone_api_key: str,
+    min_det_score: float = 0.55,
+    min_face_px: int = 24,
+) -> Dict[str, Any]:
+    import io
+    import time
+
+    import cv2
+    import numpy as np
+    import requests
+    from insightface.app import FaceAnalysis
+    from PIL import Image, ImageOps
+
+    analyzer = FaceAnalysis(
+        name="buffalo_l",
+        root="/root/.insightface",
+        allowed_modules=["detection", "recognition"],
+        providers=["CPUExecutionProvider"],
+    )
+    analyzer.prepare(ctx_id=-1, det_size=(960, 960))
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": "RunSnap-Indexer/1.0"})
+
+    host = pinecone_host.rstrip("/")
+    if not host.startswith("https://"):
+        host = f"https://{host}"
+
+    pc_headers = {
+        "Api-Key": pinecone_api_key,
+        "Content-Type": "application/json",
+        "X-Pinecone-Api-Version": "2024-07",
+    }
+
+    stats: Dict[str, Any] = {
+        "processed": 0,
+        "indexed_photos": 0,
+        "indexed_faces": 0,
+        "no_face": 0,
+        "errors": 0,
+        "indexed_files": [],
+    }
+    pending_vectors: List[Dict[str, Any]] = []
+
+    def flush() -> None:
+        if not pending_vectors:
+            return
+        for attempt in range(3):
+            resp = session.post(
+                f"{host}/vectors/upsert",
+                headers=pc_headers,
+                json={"namespace": album_name, "vectors": pending_vectors},
+                timeout=30,
+            )
+            if resp.ok:
+                pending_vectors.clear()
+                return
+            time.sleep(1.5 * (attempt + 1))
+        raise RuntimeError(f"Pinecone upsert failed: {resp.status_code} {resp.text[:200]}")
+
+    for item in items:
+        file_id = item["id"]
+        taken_at = (item.get("modifiedTime") or item.get("createdTime") or "").replace("Z", "")[:19]
+        stats["processed"] += 1
+
+        try:
+            img_bytes = None
+            for url in (
+                f"https://lh3.googleusercontent.com/d/{file_id}=w1600",
+                f"https://drive.google.com/thumbnail?id={file_id}&sz=w1600",
+                f"https://drive.google.com/uc?export=download&id={file_id}",
+            ):
+                r = session.get(url, timeout=25)
+                if r.ok and r.headers.get("content-type", "").startswith("image/"):
+                    img_bytes = r.content
+                    break
+
+            if not img_bytes:
+                stats["errors"] += 1
+                continue
+
+            pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes)))
+            if pil_img.mode != "RGB":
+                pil_img = pil_img.convert("RGB")
+
+            bgr_img = cv2.cvtColor(np.asarray(pil_img, dtype=np.uint8), cv2.COLOR_RGB2BGR)
+            faces = analyzer.get(bgr_img)
+
+            valid_faces = []
+            for face in faces:
+                det_score = float(getattr(face, "det_score", 0.0))
+                x1, y1, x2, y2 = [float(v) for v in face.bbox]
+                if det_score < min_det_score:
+                    continue
+                if min(x2 - x1, y2 - y1) < min_face_px:
+                    continue
+                valid_faces.append(face)
+
+            if not valid_faces:
+                stats["no_face"] += 1
+                stats["indexed_files"].append(
+                    {"drive_file_id": file_id, "faces_count": 0, "status": "no_face"}
+                )
+                continue
+
+            thumbnail_url = f"https://lh3.googleusercontent.com/d/{file_id}=w600"
+
+            for face_idx, face in enumerate(valid_faces):
+                normed = getattr(face, "normed_embedding", None)
+                if normed is None:
+                    vec = np.asarray(face.embedding, dtype=np.float32)
+                    norm = float(np.linalg.norm(vec))
+                    normed = vec / norm if norm > 0 else vec
+
+                pending_vectors.append(
+                    {
+                        "id": f"{file_id}:{face_idx}",
+                        "values": [round(float(x), 6) for x in normed.tolist()],
+                        "metadata": {
+                            "drive_file_id": file_id,
+                            "thumbnail_url": thumbnail_url,
+                            "album_name": album_name,
+                            "taken_at": taken_at,
+                            "face_index": face_idx,
+                            "det_score": round(float(face.det_score), 4),
+                        },
+                    }
+                )
+
+            stats["indexed_photos"] += 1
+            stats["indexed_faces"] += len(valid_faces)
+            stats["indexed_files"].append(
+                {"drive_file_id": file_id, "faces_count": len(valid_faces), "status": "ok"}
+            )
+
+            if len(pending_vectors) >= 100:
+                flush()
+        except Exception as exc:
+            print(f"[WARN] {file_id}: {exc}")
+            stats["errors"] += 1
+
+    flush()
+    return stats
+
+
+@app.function(cpu=1.0, memory=1024, timeout=1800)
+def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[str, Any]:
+    import requests
+
+    album_id = int(payload["album_id"])
+    album_name = str(payload["album_name"]).strip()
+    auto_resolve_name = bool(payload.get("auto_resolve_name", False))
+    drive_folder_id = str(payload["drive_folder_id"]).strip()
+    skip_ids = set(payload.get("skip_file_ids") or [])
+    pinecone_host = str(payload["pinecone_host"]).strip()
+    pinecone_api_key = str(payload["pinecone_api_key"]).strip()
+    google_drive_api_key = str(payload.get("google_drive_api_key") or "").strip()
+    callback_url = str(payload["callback_url"]).strip()
+
+    session = requests.Session()
+    cb_headers = {
+        "Content-Type": "application/json",
+        "X-Webhook-Secret": webhook_secret,
+    }
+
+    def post_progress(data: Dict[str, Any]) -> None:
+        try:
+            session.post(
+                callback_url,
+                headers=cb_headers,
+                json={"album_id": album_id, **data},
+                timeout=20,
+            )
+        except Exception as exc:
+            print(f"[WARN] progress callback failed: {exc}")
+
+    try:
+        if not google_drive_api_key:
+            raise RuntimeError(
+                "Chưa cấu hình GOOGLE_DRIVE_API_KEY trên Cloudflare Pages. "
+                "Hãy tạo miễn phí 1 API Key (bật Google Drive API) tại Google Cloud Console "
+                "và nạp secret GOOGLE_DRIVE_API_KEY."
+            )
+
+        # Tự lấy tên thư mục Google Drive nếu admin bỏ trống tên Album
+        if auto_resolve_name:
+            meta_r = session.get(
+                f"https://www.googleapis.com/drive/v3/files/{drive_folder_id}",
+                params={"fields": "name", "supportsAllDrives": "true", "key": google_drive_api_key},
+                timeout=20,
+            )
+            if meta_r.ok:
+                resolved = (meta_r.json().get("name") or "").strip()
+                if resolved:
+                    album_name = resolved
+
+        # Quét đệ quy toàn bộ file ảnh trong thư mục Google Drive công khai
+        image_exts = {".jpg", ".jpeg", ".png", ".webp"}
+        all_images: List[Dict[str, Any]] = []
+        queue = [drive_folder_id]
+
+        while queue:
+            current_folder = queue.pop(0)
+            page_token = None
+            while True:
+                params: Dict[str, Any] = {
+                    "q": f"'{current_folder}' in parents and trashed = false",
+                    "fields": "nextPageToken, files(id, name, mimeType, modifiedTime, createdTime)",
+                    "pageSize": 1000,
+                    "includeItemsFromAllDrives": "true",
+                    "supportsAllDrives": "true",
+                    "key": google_drive_api_key,
+                }
+                if page_token:
+                    params["pageToken"] = page_token
+
+                r = session.get(
+                    "https://www.googleapis.com/drive/v3/files",
+                    params=params,
+                    timeout=30,
+                )
+                if not r.ok:
+                    raise RuntimeError(
+                        f"Google Drive API trả về lỗi {r.status_code}: {r.text[:250]}"
+                    )
+                data = r.json()
+                for f in data.get("files", []):
+                    mime = f.get("mimeType", "")
+                    name = f.get("name", "")
+                    if mime == "application/vnd.google-apps.folder":
+                        queue.append(f["id"])
+                    elif mime.startswith("image/") or any(
+                        name.lower().endswith(ext) for ext in image_exts
+                    ):
+                        all_images.append(f)
+
+                page_token = data.get("nextPageToken")
+                if not page_token:
+                    break
+
+        pending_images = [img for img in all_images if img["id"] not in skip_ids]
+
+        post_progress(
+            {
+                "album_name": album_name,
+                "status": "indexing",
+                "total_photos": len(all_images),
+            }
+        )
+
+        if not pending_images:
+            post_progress({"status": "done", "error_message": None})
+            return {"total": len(all_images), "new": 0}
+
+        batch_size = 55
+        chunks = [
+            pending_images[i : i + batch_size]
+            for i in range(0, len(pending_images), batch_size)
+        ]
+
+        for batch_res in index_drive_batch.map(
+            chunks,
+            kwargs={
+                "album_name": album_name,
+                "pinecone_host": pinecone_host,
+                "pinecone_api_key": pinecone_api_key,
+            },
+        ):
+            post_progress(
+                {
+                    "status": "indexing",
+                    "processed_delta": batch_res["processed"],
+                    "indexed_photos_delta": batch_res["indexed_photos"],
+                    "indexed_faces_delta": batch_res["indexed_faces"],
+                    "no_face_delta": batch_res["no_face"],
+                    "error_delta": batch_res["errors"],
+                    "indexed_files": batch_res["indexed_files"],
+                }
+            )
+
+        post_progress({"status": "done", "error_message": None})
+        return {"total": len(all_images), "new": len(pending_images)}
+
+    except Exception as exc:
+        post_progress({"status": "error", "error_message": str(exc)[:400]})
+        raise
+
+
+@app.function(cpu=0.5, memory=512, timeout=30)
+@modal.asgi_app()
+def trigger_index():
+    from fastapi import FastAPI, HTTPException, Request
+
+    hook_app = FastAPI(title="RunSnap Indexer Trigger")
+
+    @hook_app.post("/")
+    @hook_app.post("/trigger")
+    async def handle_trigger(request: Request):
+        webhook_secret = request.headers.get("X-Webhook-Secret", "").strip()
+        if not webhook_secret:
+            raise HTTPException(status_code=401, detail="Missing X-Webhook-Secret header")
+
+        payload = await request.json()
+        for required_key in (
+            "album_id",
+            "drive_folder_id",
+            "pinecone_host",
+            "pinecone_api_key",
+            "callback_url",
+        ):
+            if not payload.get(required_key):
+                raise HTTPException(status_code=400, detail=f"Missing {required_key}")
+
+        call = run_drive_index_job.spawn(payload, webhook_secret)
+        return {"ok": True, "call_id": call.object_id, "status": "queued"}
+
+    return hook_app

@@ -1,0 +1,88 @@
+import { Env, jsonResponse } from '../../../types';
+import { AdminRole, hashPassword, requireAdmin } from '../../../lib/auth';
+
+export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
+  const auth = await requireAdmin(request, env, 'super_admin');
+  if ('error' in auth) return auth.error;
+
+  const targetId = Number(params.id);
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    return jsonResponse({ error: 'ID tài khoản không hợp lệ.' }, 400);
+  }
+
+  let body: {
+    display_name?: string;
+    role?: AdminRole;
+    is_active?: boolean;
+    password?: string;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return jsonResponse({ error: 'Dữ liệu không hợp lệ.' }, 400);
+  }
+
+  if (targetId === auth.user.id && body.is_active === false) {
+    return jsonResponse({ error: 'Không thể tự khóa tài khoản của chính bạn.' }, 400);
+  }
+  if (targetId === auth.user.id && body.role === 'photographer') {
+    return jsonResponse({ error: 'Không thể tự hạ quyền Super Admin của chính bạn.' }, 400);
+  }
+
+  const updates: string[] = [];
+  const binds: unknown[] = [];
+
+  if (typeof body.display_name === 'string' && body.display_name.trim()) {
+    updates.push('display_name = ?');
+    binds.push(body.display_name.trim());
+  }
+  if (body.role === 'super_admin' || body.role === 'photographer') {
+    updates.push('role = ?');
+    binds.push(body.role);
+  }
+  if (typeof body.is_active === 'boolean') {
+    updates.push('is_active = ?');
+    binds.push(body.is_active ? 1 : 0);
+  }
+  if (typeof body.password === 'string' && body.password.length > 0) {
+    if (body.password.length < 8) {
+      return jsonResponse({ error: 'Mật khẩu mới phải dài tối thiểu 8 ký tự.' }, 400);
+    }
+    updates.push('password_hash = ?');
+    binds.push(await hashPassword(body.password));
+  }
+
+  if (updates.length === 0) {
+    return jsonResponse({ error: 'Không có thay đổi nào được gửi lên.' }, 400);
+  }
+
+  binds.push(targetId);
+  const updated = await env.ADMIN_DB!.prepare(
+    `UPDATE users SET ${updates.join(', ')} WHERE id = ?
+     RETURNING id, username, display_name, role, is_active, created_at, last_login_at`
+  )
+    .bind(...binds)
+    .first();
+
+  if (!updated) {
+    return jsonResponse({ error: 'Không tìm thấy tài khoản.' }, 404);
+  }
+
+  return jsonResponse({ ok: true, user: updated });
+};
+
+export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params }) => {
+  const auth = await requireAdmin(request, env, 'super_admin');
+  if ('error' in auth) return auth.error;
+
+  const targetId = Number(params.id);
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    return jsonResponse({ error: 'ID tài khoản không hợp lệ.' }, 400);
+  }
+  if (targetId === auth.user.id) {
+    return jsonResponse({ error: 'Không thể tự xóa tài khoản đang đăng nhập.' }, 400);
+  }
+
+  await env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId).run();
+  return jsonResponse({ ok: true });
+};

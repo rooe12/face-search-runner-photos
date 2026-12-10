@@ -4,6 +4,13 @@ export interface Env {
   AI_EMBED_API_URL: string;
   AI_EMBED_API_KEY?: string;
   DEFAULT_ALBUMS?: string;
+
+  // Admin & Cloudflare D1 + Modal Background Indexer
+  ADMIN_DB?: D1Database;
+  SESSION_SECRET?: string;
+  MODAL_INDEX_WEBHOOK_URL?: string;
+  INDEX_WEBHOOK_SECRET?: string;
+  GOOGLE_DRIVE_API_KEY?: string;
 }
 
 export interface FaceMetadata {
@@ -27,8 +34,8 @@ export const PINECONE_API_VERSION = '2024-07';
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Secret',
 };
 
 export function jsonResponse(

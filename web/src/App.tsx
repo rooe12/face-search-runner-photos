@@ -321,7 +321,11 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#E6E4DD] bg-white/60 py-4 text-center text-xs text-[#5A6270]">
-        Ảnh gốc lưu trực tiếp trên Google Drive • Tìm kiếm tức thì trên Cloudflare Edge
+        <span>Ảnh gốc lưu trực tiếp trên Google Drive • Tìm kiếm tức thì trên Cloudflare Edge</span>
+        <span className="mx-2 text-[#D5D2C9]">|</span>
+        <a href="/admin" className="font-semibold text-[#5A6270] hover:text-[#13161B]">
+          Quản trị
+        </a>
       </footer>
 
       <LightboxModal
