@@ -148,17 +148,17 @@ export function AdminPage() {
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
   const [visSaving, setVisSaving] = useState(false);
 
-  const loadSession = useCallback(async () => {
-    setLoading(true);
+  const loadSession = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await apiFetch<AdminMeResponse>('/api/admin/me');
       setNeedsBootstrap(data.needsBootstrap);
       setUser(data.authenticated ? data.user : null);
       setCapabilities(data.capabilities);
     } catch {
-      setUser(null);
+      if (!silent) setUser(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -307,6 +307,7 @@ export function AdminPage() {
       setUser(res.user);
       setNeedsBootstrap(false);
       setAuthPassword('');
+      void loadSession(true);
       toast.success(`Chào mừng ${res.user.display_name} quay lại RunROOE Admin!`);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Đăng nhập thất bại.');
@@ -320,6 +321,11 @@ export function AdminPage() {
     setUser(null);
     setAlbums([]);
     setUsers([]);
+    setCapabilities((prev) => ({
+      ...prev,
+      modalIndexerReady: false,
+      driveApiKeyReady: false,
+    }));
     toast.info('Đã đăng xuất khỏi trang quản trị.');
   };
 
