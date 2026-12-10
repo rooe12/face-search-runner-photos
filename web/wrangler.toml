@@ -2,11 +2,15 @@ name = "runner-face-search"
 compatibility_date = "2025-05-01"
 pages_build_output_dir = "dist"
 
-# Các biến bí mật (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL, AI_EMBED_API_KEY)
-# KHÔNG commit vào file này mà cấu hình qua:
-#   - Local dev: file web/.dev.vars (xem web/.dev.vars.example)
-#   - Production: Cloudflare Dashboard -> Pages -> Settings -> Variables and Secrets
-#     hoặc lệnh: npx wrangler pages secret put PINECONE_API_KEY --project-name=runner-face-search
+# Cloudflare D1 SQLite database miễn phí (5GB) cho trang Admin (/admin)
+[[d1_databases]]
+binding = "ADMIN_DB"
+database_name = "runner-face-admin-db"
+database_id = "2d4fec14-8e2f-439d-b970-d99d11891d84"
+
+# Các biến bí mật (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL,
+# MODAL_INDEX_WEBHOOK_URL, SESSION_SECRET, INDEX_WEBHOOK_SECRET, GOOGLE_DRIVE_API_KEY)
+# KHÔNG commit vào file này mà cấu hình qua `wrangler pages secret bulk` hoặc Dashboard.
 [vars]
 # Optional: danh sách album mặc định phân tách bởi dấu phẩy nếu chưa có dữ liệu trên Pinecone
 # DEFAULT_ALBUMS = "VnExpress Marathon 2026,Techcombank HCMC 2026"
