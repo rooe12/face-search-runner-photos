@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Google Colab GPU T4 Indexer cho dự án Tìm Ảnh Chạy Bộ Theo Khuôn Mặt (RunSnap).
+Google Colab GPU T4 Indexer cho dự án Tìm Ảnh Chạy Bộ Theo Khuôn Mặt (RunROOE).
 
 Chức năng:
   1. Mount Google Drive (khi chạy trên Colab) & lấy drive_file_id qua Google Drive API v3.

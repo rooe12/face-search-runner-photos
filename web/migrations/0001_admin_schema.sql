@@ -1,4 +1,4 @@
--- Cloudflare D1 Schema cho trang Admin RunSnap (Quản lý tài khoản & Album Google Drive)
+-- Cloudflare D1 Schema cho trang Admin RunROOE (Quản lý tài khoản & Album Google Drive)
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

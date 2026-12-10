@@ -31,7 +31,7 @@ function PhotoCard({
   const formattedTime = formatTakenAt(item.taken_at);
 
   return (
-    <article className="mb-3 break-inside-avoid overflow-hidden rounded-xl border border-[#E6E4DD] bg-white shadow-[0_1px_2px_rgba(19,22,27,0.04)] transition hover:shadow-[0_6px_20px_rgba(19,22,27,0.08)] sm:mb-4">
+    <article className="mb-3 break-inside-avoid overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(17,20,24,0.09)] sm:mb-4">
       <div className="group relative bg-[#EFECE4]">
         <button
           type="button"
@@ -50,7 +50,7 @@ function PhotoCard({
           ) : (
             <img
               src={imgSrc}
-              alt={`Ảnh chạy bộ khớp ${scorePercent}%`}
+              alt={`Ảnh chạy bộ RunROOE khớp ${scorePercent}%`}
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
@@ -64,37 +64,37 @@ function PhotoCard({
                   setLoaded(true);
                 }
               }}
-              className={`block w-full object-cover transition duration-300 group-hover:scale-[1.02] ${
+              className={`block w-full object-cover transition duration-300 group-hover:scale-[1.03] ${
                 loaded ? 'opacity-100' : 'h-0 opacity-0'
               }`}
             />
           )}
 
-          {/* Badge độ khớp */}
+          {/* Match score pill */}
           <span
-            className={`absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
-              scorePercent >= 65 ? 'bg-[#0D9459]/90' : 'bg-[#13161B]/80'
+            className={`absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
+              scorePercent >= 65 ? 'bg-[#0D9459]/92' : 'bg-[#111418]/82'
             }`}
           >
             {scorePercent}% khớp
           </span>
 
-          <span className="pointer-events-none absolute right-2 bottom-2 hidden h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100 sm:flex">
+          <span className="pointer-events-none absolute right-2.5 bottom-2.5 hidden h-8 w-8 items-center justify-center rounded-full bg-[#111418]/65 text-white opacity-0 transition group-hover:opacity-100 sm:flex">
             <Maximize2 className="h-3.5 w-3.5" />
           </span>
         </button>
       </div>
 
-      {/* Thanh thông tin & nút tải nhanh */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+      {/* Footer info & direct Drive original download */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5">
         <div className="min-w-0">
           {formattedTime ? (
-            <p className="flex items-center gap-1 truncate text-[11px] font-medium tabular-nums text-[#5A6270]">
+            <p className="flex items-center gap-1 truncate text-[11px] font-semibold tabular-nums text-[#5A6270]">
               <Clock className="h-3 w-3 shrink-0" />
               <span>{formattedTime}</span>
             </p>
           ) : (
-            <p className="truncate text-[11px] font-medium text-[#5A6270]">
+            <p className="truncate text-[11px] font-semibold text-[#5A6270]">
               {item.album_name || 'Ảnh giải chạy'}
             </p>
           )}
@@ -106,10 +106,10 @@ function PhotoCard({
           rel="noopener noreferrer"
           title="Tải ảnh gốc từ Google Drive"
           aria-label="Tải ảnh gốc"
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FFF1EC] px-2 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white"
         >
           <Download className="h-3 w-3" />
-          <span className="hidden xs:inline sm:inline">Gốc</span>
+          <span>Gốc</span>
         </a>
       </div>
     </article>
@@ -118,18 +118,27 @@ function PhotoCard({
 
 export function PhotoGrid({ results, isSearching, onSelectPhoto }: PhotoGridProps) {
   if (isSearching) {
-    const heights = ['aspect-[3/4]', 'aspect-[4/3]', 'aspect-[4/5]', 'aspect-[1/1]', 'aspect-[3/4]', 'aspect-[4/3]'];
+    const heights = [
+      'aspect-[3/4]',
+      'aspect-[4/3]',
+      'aspect-[4/5]',
+      'aspect-[1/1]',
+      'aspect-[3/4]',
+      'aspect-[4/3]',
+      'aspect-[4/5]',
+      'aspect-[3/4]',
+    ];
     return (
-      <div className="columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4">
+      <div className="columns-2 gap-3 sm:columns-3 sm:gap-4 xl:columns-4">
         {heights.map((aspect, idx) => (
           <div
             key={idx}
-            className="mb-3 break-inside-avoid overflow-hidden rounded-xl border border-[#E6E4DD] bg-white sm:mb-4"
+            className="mb-3 break-inside-avoid overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white sm:mb-4"
           >
             <div className={`skeleton-shimmer w-full ${aspect}`} />
-            <div className="flex items-center justify-between p-2.5">
+            <div className="flex items-center justify-between p-3">
               <div className="skeleton-shimmer h-3 w-16 rounded" />
-              <div className="skeleton-shimmer h-5 w-10 rounded-md" />
+              <div className="skeleton-shimmer h-5 w-11 rounded-md" />
             </div>
           </div>
         ))}
@@ -138,10 +147,7 @@ export function PhotoGrid({ results, isSearching, onSelectPhoto }: PhotoGridProp
   }
 
   return (
-    <div
-      id="results-grid"
-      className="columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4"
-    >
+    <div id="results-grid" className="columns-2 gap-3 sm:columns-3 sm:gap-4 xl:columns-4">
       {results.map((item, idx) => (
         <PhotoCard
           key={item.drive_file_id}

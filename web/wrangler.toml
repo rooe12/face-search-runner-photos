@@ -8,9 +8,10 @@ binding = "ADMIN_DB"
 database_name = "runner-face-admin-db"
 database_id = "2d4fec14-8e2f-439d-b970-d99d11891d84"
 
-# Các biến bí mật (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL,
-# MODAL_INDEX_WEBHOOK_URL, SESSION_SECRET, INDEX_WEBHOOK_SECRET, GOOGLE_DRIVE_API_KEY)
-# KHÔNG commit vào file này mà cấu hình qua `wrangler pages secret bulk` hoặc Dashboard.
+# Biến công khai cho tên miền riêng RunROOE (photo.1a.com.vn).
+# Lưu ý: giữ CANONICAL_REDIRECT = "false" cho tới khi trỏ xong CNAME photo -> runner-face-search.pages.dev
+# và chứng chỉ SSL trên https://photo.1a.com.vn đã active, sau đó đổi thành "true" để bật 301 Redirect.
 [vars]
-# Optional: danh sách album mặc định phân tách bởi dấu phẩy nếu chưa có dữ liệu trên Pinecone
-# DEFAULT_ALBUMS = "VnExpress Marathon 2026,Techcombank HCMC 2026"
+PUBLIC_APP_URL = "https://photo.1a.com.vn"
+ALLOWED_ORIGINS = "https://photo.1a.com.vn,https://1a.com.vn"
+CANONICAL_REDIRECT = "false"

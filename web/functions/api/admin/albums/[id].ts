@@ -3,6 +3,7 @@ import {
   PINECONE_API_VERSION,
   jsonResponse,
   normalizeBaseUrl,
+  resolveCallbackOrigin,
 } from '../../../types';
 import { getWebhookSecret, requireAdmin } from '../../../lib/auth';
 
@@ -59,7 +60,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     .bind(album.id)
     .run();
 
-  const origin = new URL(request.url).origin;
+  const origin = resolveCallbackOrigin(request, env);
   const triggerRes = await fetch(modalWebhookUrl, {
     method: 'POST',
     headers: {

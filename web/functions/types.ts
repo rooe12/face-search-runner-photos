@@ -5,6 +5,11 @@ export interface Env {
   AI_EMBED_API_KEY?: string;
   DEFAULT_ALBUMS?: string;
 
+  // Custom Domain & CORS
+  PUBLIC_APP_URL?: string;
+  ALLOWED_ORIGINS?: string;
+  CANONICAL_REDIRECT?: string;
+
   // Admin & Cloudflare D1 + Modal Background Indexer
   ADMIN_DB?: D1Database;
   SESSION_SECRET?: string;
@@ -31,12 +36,82 @@ export interface SearchResultItem {
 }
 
 export const PINECONE_API_VERSION = '2024-07';
+export const DEFAULT_PUBLIC_APP_URL = 'https://photo.1a.com.vn';
 
 export const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Secret',
 };
+
+export function normalizeBaseUrl(url: string): string {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+export function isAllowedOrigin(origin: string, env: Env): boolean {
+  if (!origin) return false;
+
+  const explicit = (env.ALLOWED_ORIGINS || 'https://photo.1a.com.vn,https://1a.com.vn')
+    .split(',')
+    .map((s) => normalizeBaseUrl(s))
+    .filter(Boolean);
+
+  if (explicit.includes(origin)) return true;
+
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    // Cho phép toàn bộ subdomain *.1a.com.vn trên HTTPS
+    if (parsed.protocol === 'https:' && (host === '1a.com.vn' || host.endsWith('.1a.com.vn'))) {
+      return true;
+    }
+    // Cho phép domain pages.dev khi chưa bật redirect cứng và localhost khi dev
+    if (
+      parsed.protocol === 'https:' &&
+      env.CANONICAL_REDIRECT !== 'true' &&
+      (host === 'runner-face-search.pages.dev' || host.endsWith('.runner-face-search.pages.dev'))
+    ) {
+      return true;
+    }
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+export function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
+  const origin = request.headers.get('Origin')?.trim() || '';
+  const headers: Record<string, string> = {
+    ...CORS_HEADERS,
+    Vary: 'Origin',
+  };
+
+  if (origin && isAllowedOrigin(origin, env)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Access-Control-Allow-Credentials'] = 'true';
+  }
+
+  return headers;
+}
+
+export function resolveCallbackOrigin(request: Request, env: Env): string {
+  const reqOrigin = new URL(request.url).origin;
+  const publicUrl = normalizeBaseUrl(env.PUBLIC_APP_URL || DEFAULT_PUBLIC_APP_URL);
+
+  // Khi đã bật redirect cứng hoặc request vốn đã đến từ tên miền chính -> ghim về PUBLIC_APP_URL
+  if (env.CANONICAL_REDIRECT === 'true' || reqOrigin === publicUrl) {
+    return publicUrl;
+  }
+  return reqOrigin;
+}
 
 export function jsonResponse(
   data: unknown,
@@ -51,13 +126,4 @@ export function jsonResponse(
       ...extraHeaders,
     },
   });
-}
-
-export function normalizeBaseUrl(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-  return `https://${trimmed}`;
 }

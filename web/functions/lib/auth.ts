@@ -21,7 +21,8 @@ export interface SessionUser {
   role: AdminRole;
 }
 
-export const SESSION_COOKIE_NAME = 'runsnap_admin_session';
+export const SESSION_COOKIE_NAME = 'runrooe_admin_session';
+const LEGACY_SESSION_COOKIE_NAME = 'runsnap_admin_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 giờ
 const PBKDF2_ITERATIONS = 100_000;
 
@@ -205,7 +206,8 @@ export async function getAuthenticatedUser(
   env: Env
 ): Promise<SessionUser | null> {
   if (!env.ADMIN_DB) return null;
-  const token = readCookie(request, SESSION_COOKIE_NAME);
+  const token =
+    readCookie(request, SESSION_COOKIE_NAME) || readCookie(request, LEGACY_SESSION_COOKIE_NAME);
   if (!token) return null;
 
   const claims = await verifySessionToken(token, env);

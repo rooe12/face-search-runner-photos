@@ -53,16 +53,25 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "ALLOWED_ORIGINS",
+        "https://photo.1a.com.vn,https://1a.com.vn,https://runner-face-search.pages.dev",
+    ).split(",")
+    if o.strip()
+]
+
 app = FastAPI(
-    title="Runner Face Embedding Service",
+    title="RunROOE Face Embedding Service",
     description="Trích xuất vector khuôn mặt 512 chiều từ ảnh selfie bằng InsightFace (buffalo_l).",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],

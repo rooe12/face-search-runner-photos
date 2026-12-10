@@ -14,6 +14,8 @@ export interface AdminCapabilities {
   d1Ready: boolean;
   modalIndexerReady: boolean;
   driveApiKeyReady: boolean;
+  publicAppUrl?: string;
+  canonicalRedirect?: boolean;
 }
 
 export interface AdminMeResponse {

@@ -72,7 +72,7 @@ def index_batch(
     analyzer.prepare(ctx_id=-1, det_size=(960, 960))
 
     session = requests.Session()
-    session.headers.update({"User-Agent": "RunSnap-Indexer/1.0"})
+    session.headers.update({"User-Agent": "RunROOE-Indexer/1.0"})
 
     host = pinecone_host.rstrip("/")
     if not host.startswith("https://"):

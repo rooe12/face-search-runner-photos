@@ -1,10 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Camera, SearchX, SlidersHorizontal, Sun } from 'lucide-react';
-import { Header } from './components/Header';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpDown,
+  BookOpen,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ScanFace,
+  SearchX,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trophy,
+} from 'lucide-react';
+import { BrandLogo } from './components/BrandLogo';
 import { SelfieUploader } from './components/SelfieUploader';
-import { FilterBar } from './components/FilterBar';
 import { PhotoGrid } from './components/PhotoGrid';
 import { LightboxModal } from './components/LightboxModal';
+import { SearchStage, SearchStepper } from './components/SearchStepper';
+import { useToast } from './components/ToastProvider';
 import {
   AlbumSummary,
   AlbumsResponse,
@@ -16,24 +33,38 @@ import {
 import { prepareSelfieForUpload } from './utils/image';
 
 const DEFAULT_THRESHOLD = 0.45;
+type MobileTab = 'search' | 'albums' | 'guide';
+type SortMode = 'score' | 'time_asc' | 'time_desc';
+
+function getThresholdLabel(val: number): string {
+  if (val <= 0.36) return 'Mở rộng (nhiều ảnh hơn)';
+  if (val <= 0.5) return 'Cân bằng (khuyên dùng)';
+  if (val <= 0.62) return 'Chính xác cao';
+  return 'Rất chặt';
+}
 
 export default function App() {
+  const toast = useToast();
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [selectedAlbum, setSelectedAlbum] = useState<string>('all');
   const [threshold, setThreshold] = useState<number>(DEFAULT_THRESHOLD);
+  const [sortMode, setSortMode] = useState<SortMode>('score');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('search');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
 
   const [selfie, setSelfie] = useState<PreparedSelfie | null>(null);
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
-  const [isSearching, setIsSearching] = useState<boolean>(false);
-  const [searchStatusText, setSearchStatusText] = useState<string>('');
+  const [searchStage, setSearchStage] = useState<SearchStage>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const lastQueryParamsRef = useRef<{ album: string; threshold: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const stageTimerRef = useRef<number | null>(null);
 
-  // Tải danh sách giải chạy / album động từ Cloudflare Pages Function
+  const isSearching = searchStage !== 'idle';
+
   useEffect(() => {
     let active = true;
     fetch('/api/albums')
@@ -43,36 +74,38 @@ export default function App() {
           setAlbums(data.albums);
         }
       })
-      .catch(() => {
-        // Không chặn trải nghiệm nếu chưa cấu hình Qdrant
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  // Giải phóng blob URL khi đổi ảnh selfie
   useEffect(() => {
     return () => {
-      if (selfie?.previewUrl) {
-        URL.revokeObjectURL(selfie.previewUrl);
-      }
+      if (selfie?.previewUrl) URL.revokeObjectURL(selfie.previewUrl);
     };
   }, [selfie]);
 
+  const clearStageTimer = () => {
+    if (stageTimerRef.current !== null) {
+      window.clearTimeout(stageTimerRef.current);
+      stageTimerRef.current = null;
+    }
+  };
+
   const executeSearch = useCallback(
-    async (
-      targetSelfie: PreparedSelfie,
-      targetAlbum: string,
-      targetThreshold: number
-    ) => {
+    async (targetSelfie: PreparedSelfie, targetAlbum: string, targetThreshold: number) => {
       abortRef.current?.abort();
+      clearStageTimer();
+
       const controller = new AbortController();
       abortRef.current = controller;
 
-      setIsSearching(true);
       setErrorMessage(null);
-      setSearchStatusText('Đang nhận diện khuôn mặt & đối chiếu kho ảnh...');
+      setSearchStage('embedding');
+      stageTimerRef.current = window.setTimeout(() => {
+        setSearchStage((curr) => (curr === 'embedding' ? 'matching' : curr));
+      }, 1400);
 
       const formData = new FormData();
       formData.append('image', targetSelfie.file, targetSelfie.file.name);
@@ -101,37 +134,42 @@ export default function App() {
           setErrorMessage(errMsg);
           setResults([]);
           setHasSearched(true);
+          toast.error(errMsg);
           return;
         }
 
         const successData = payload as SearchResponse;
-        setResults(Array.isArray(successData.results) ? successData.results : []);
+        const list = Array.isArray(successData.results) ? successData.results : [];
+        setResults(list);
         setHasSearched(true);
-        lastQueryParamsRef.current = {
-          album: targetAlbum,
-          threshold: targetThreshold,
-        };
+        lastQueryParamsRef.current = { album: targetAlbum, threshold: targetThreshold };
+
+        if (list.length > 0) {
+          toast.success(`Tìm thấy ${list.length} ảnh chạy bộ của bạn!`);
+        } else {
+          toast.info(`Chưa tìm thấy ảnh khớp ở mức ${targetThreshold.toFixed(2)}.`);
+        }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
-        setErrorMessage(
-          'Không thể kết nối máy chủ tìm kiếm. Hãy kiểm tra sóng 4G/Wi-Fi rồi thử lại.'
-        );
+        const msg = 'Không thể kết nối máy chủ tìm kiếm. Hãy kiểm tra sóng 4G/Wi-Fi rồi thử lại.';
+        setErrorMessage(msg);
         setResults([]);
         setHasSearched(true);
+        toast.error(msg);
       } finally {
-        setIsSearching(false);
-        setSearchStatusText('');
+        clearStageTimer();
+        setSearchStage('idle');
       }
     },
-    []
+    [toast]
   );
 
   const handleSelectFile = useCallback(
     async (rawFile: File) => {
       setErrorMessage(null);
       setLightboxIndex(null);
-      setIsSearching(true);
-      setSearchStatusText('Đang nén ảnh cho 4G...');
+      setMobileTab('search');
+      setSearchStage('compressing');
 
       const prepared = await prepareSelfieForUpload(rawFile);
       setSelfie(prepared);
@@ -142,6 +180,8 @@ export default function App() {
 
   const handleClearSelfie = useCallback(() => {
     abortRef.current?.abort();
+    clearStageTimer();
+    setSearchStage('idle');
     setSelfie(null);
     setResults([]);
     setHasSearched(false);
@@ -150,186 +190,647 @@ export default function App() {
     lastQueryParamsRef.current = null;
   }, []);
 
-  const hasPendingFilterChange = Boolean(
-    selfie &&
-      lastQueryParamsRef.current &&
-      (lastQueryParamsRef.current.album !== selectedAlbum ||
-        lastQueryParamsRef.current.threshold !== threshold)
+  const handleSelectAlbum = useCallback(
+    (nextAlbum: string, fromMobileTab = false) => {
+      setSelectedAlbum(nextAlbum);
+      if (fromMobileTab) {
+        setMobileTab('search');
+        toast.info(
+          nextAlbum === 'all' ? 'Đang chọn: Tất cả giải chạy' : `Đã chọn giải: ${nextAlbum}`
+        );
+      }
+      if (selfie) {
+        executeSearch(selfie, nextAlbum, threshold);
+      }
+    },
+    [selfie, threshold, executeSearch, toast]
   );
 
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <Header totalAlbums={albums.length} />
+  const sortedResults = useMemo(() => {
+    const copy = [...results];
+    if (sortMode === 'time_asc') {
+      copy.sort((a, b) => (a.taken_at || '9999').localeCompare(b.taken_at || '9999'));
+    } else if (sortMode === 'time_desc') {
+      copy.sort((a, b) => (b.taken_at || '').localeCompare(a.taken_at || ''));
+    } else {
+      copy.sort((a, b) => b.score - a.score);
+    }
+    return copy;
+  }, [results, sortMode]);
 
-      <main className="mx-auto w-full max-w-5xl flex-1 space-y-4 px-4 pt-5 pb-14 sm:space-y-5 sm:pt-7">
-        <SelfieUploader
-          selfie={selfie}
-          isSearching={isSearching}
-          onSelectFile={handleSelectFile}
-          onClear={handleClearSelfie}
-          onRetrySearch={() => {
-            if (selfie) executeSearch(selfie, selectedAlbum, threshold);
-          }}
-        />
+  const hasPendingThresholdChange = Boolean(
+    selfie &&
+      lastQueryParamsRef.current &&
+      lastQueryParamsRef.current.threshold !== threshold
+  );
 
-        <FilterBar
-          albums={albums}
-          selectedAlbum={selectedAlbum}
-          onSelectAlbum={(nextAlbum) => {
-            setSelectedAlbum(nextAlbum);
-            if (selfie) {
-              executeSearch(selfie, nextAlbum, threshold);
-            }
-          }}
-          threshold={threshold}
-          onChangeThreshold={setThreshold}
-          hasPendingFilterChange={hasPendingFilterChange}
-          onApplyFilters={() => {
-            if (selfie) executeSearch(selfie, selectedAlbum, threshold);
-          }}
-          isSearching={isSearching}
-        />
+  const totalFaces = useMemo(
+    () => albums.reduce((sum, a) => sum + (a.count || 0), 0),
+    [albums]
+  );
 
-        {/* Trạng thái đang tìm kiếm */}
-        {isSearching && (
-          <div className="flex items-center justify-between rounded-xl border border-[#E6E4DD] bg-white px-4 py-3 text-sm font-medium text-[#13161B]">
-            <div className="flex items-center gap-2.5">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E94E24] border-t-transparent" />
-              <span>{searchStatusText || 'Đang tìm ảnh của bạn...'}</span>
-            </div>
-            <span className="text-xs text-[#5A6270]">Thường mất 2–5 giây</span>
+  const selectedAlbumLabel = selectedAlbum === 'all' ? 'Tất cả giải chạy' : selectedAlbum;
+
+  // Khối chọn giải chạy + thanh trượt độ chính xác dùng chung
+  const renderThresholdControl = () => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#E94E24]" />
+          Độ chính xác
+        </span>
+        <span className="rounded-md bg-[#FFF1EC] px-2 py-0.5 text-xs font-bold tabular-nums text-[#CC3D16]">
+          {threshold.toFixed(2)}
+        </span>
+      </div>
+
+      <input
+        type="range"
+        min={0.3}
+        max={0.75}
+        step={0.05}
+        value={threshold}
+        onChange={(e) => setThreshold(Number(e.target.value))}
+        aria-label="Thanh trượt độ chính xác"
+        className="threshold-slider w-full"
+      />
+
+      <div className="flex items-center justify-between text-[11px] text-[#5A6270]">
+        <span>0.30</span>
+        <span className="font-semibold text-[#111418]">{getThresholdLabel(threshold)}</span>
+        <span>0.75</span>
+      </div>
+
+      {hasPendingThresholdChange && (
+        <button
+          type="button"
+          disabled={isSearching}
+          onClick={() => selfie && executeSearch(selfie, selectedAlbum, threshold)}
+          className="mt-1 w-full cursor-pointer rounded-xl bg-[#111418] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#262B33] disabled:opacity-60"
+        >
+          Áp dụng mức {threshold.toFixed(2)} &amp; tìm lại
+        </button>
+      )}
+    </div>
+  );
+
+  // Nội dung khu vực kết quả ảnh (dùng chung Desktop Right + Mobile Tab Tìm ảnh)
+  const renderGalleryContent = () => (
+    <div className="space-y-4">
+      <SearchStepper stage={searchStage} />
+
+      {!isSearching && errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/90 p-4 text-sm text-red-900"
+        >
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          <div className="space-y-1">
+            <p className="font-bold">Không thể hoàn tất tìm kiếm</p>
+            <p className="leading-relaxed text-red-800">{errorMessage}</p>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Thông báo lỗi */}
-        {!isSearching && errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/90 p-4 text-sm text-red-900"
-          >
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-            <div className="space-y-1">
-              <p className="font-bold">Không thể hoàn tất tìm kiếm</p>
-              <p className="leading-relaxed text-red-800">{errorMessage}</p>
-            </div>
-          </div>
-        )}
+      {isSearching && <PhotoGrid results={[]} isSearching={true} onSelectPhoto={() => {}} />}
 
-        {/* Kết quả ảnh */}
-        {!isSearching && hasSearched && !errorMessage && (
-          <section aria-label="Kết quả ảnh chạy bộ" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-              <h2 className="text-base font-extrabold text-[#13161B] sm:text-lg">
-                {results.length > 0 ? (
+      {!isSearching && hasSearched && !errorMessage && (
+        <section aria-label="Kết quả ảnh chạy bộ" className="space-y-3.5">
+          {/* Toolbar kết quả + Sắp xếp */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#111418] sm:text-base">
+                {sortedResults.length > 0 ? (
                   <>
                     Tìm thấy{' '}
-                    <span className="tabular-nums text-[#E94E24]">{results.length}</span>{' '}
-                    ảnh của bạn
+                    <span className="tabular-nums text-[#E94E24]">{sortedResults.length}</span>{' '}
+                    ảnh chạy bộ của bạn
                   </>
                 ) : (
                   'Chưa tìm thấy ảnh khớp'
                 )}
               </h2>
-
-              {results.length > 0 && (
-                <p className="text-xs text-[#5A6270]">
-                  Bấm vào ảnh để xem lớn &amp; tải ảnh gốc
-                </p>
-              )}
+              <p className="text-[11px] text-[#5A6270]">
+                Giải: <strong className="text-[#111418]">{selectedAlbumLabel}</strong> • Mức{' '}
+                <span className="tabular-nums">{threshold.toFixed(2)}</span>
+              </p>
             </div>
 
-            {results.length > 0 ? (
-              <PhotoGrid
-                results={results}
-                isSearching={false}
-                onSelectPhoto={(index) => setLightboxIndex(index)}
-              />
-            ) : (
-              <div className="rounded-2xl border border-[#E6E4DD] bg-white px-5 py-10 text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F7F6F2] text-[#5A6270]">
-                  <SearchX className="h-6 w-6" />
-                </div>
-                <p className="text-base font-bold text-[#13161B]">
-                  Không tìm thấy ảnh nào ở mức {threshold.toFixed(2)}
-                </p>
-                <p className="mx-auto mt-1.5 max-w-md text-sm text-[#5A6270]">
-                  Hãy thử kéo thanh độ chính xác xuống khoảng{' '}
-                  <strong className="text-[#13161B]">0.35 – 0.40</strong> hoặc chụp lại
-                  một tấm selfie nhìn thẳng, không đeo kính râm.
-                </p>
-                {threshold > 0.35 && selfie && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const relaxed = 0.35;
-                      setThreshold(relaxed);
-                      executeSearch(selfie, selectedAlbum, relaxed);
-                    }}
-                    className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#13161B] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2F38]"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    <span>Thử tìm lại với độ chính xác 0.35</span>
-                  </button>
-                )}
+            {sortedResults.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <ArrowUpDown className="h-3.5 w-3.5 text-[#5A6270]" />
+                <select
+                  aria-label="Sắp xếp kết quả"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                >
+                  <option value="score">Độ khớp cao nhất</option>
+                  <option value="time_asc">Thời gian: Sớm → Muộn</option>
+                  <option value="time_desc">Thời gian: Mới nhất</option>
+                </select>
               </div>
             )}
-          </section>
-        )}
+          </div>
 
-        {/* Skeleton khi đang tìm */}
-        {isSearching && (
-          <PhotoGrid results={[]} isSearching={true} onSelectPhoto={() => {}} />
-        )}
-
-        {/* Mẹo chụp khi chưa bắt đầu tìm */}
-        {!hasSearched && !isSearching && (
-          <section
-            aria-label="Mẹo tìm ảnh chính xác"
-            className="grid gap-3 pt-1 sm:grid-cols-3"
-          >
-            <div className="rounded-xl border border-[#E6E4DD] bg-white/80 p-4">
-              <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
-                <Camera className="h-4 w-4" />
+          {sortedResults.length > 0 ? (
+            <PhotoGrid
+              results={sortedResults}
+              isSearching={false}
+              onSelectPhoto={(idx) => setLightboxIndex(idx)}
+            />
+          ) : (
+            <div className="rounded-2xl border border-[#E8E6DF] bg-white px-5 py-12 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F8F7F4] text-[#5A6270]">
+                <SearchX className="h-6 w-6" />
               </div>
-              <h3 className="text-sm font-bold text-[#13161B]">Nhìn thẳng camera</h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#5A6270]">
-                Chụp rõ toàn bộ khuôn mặt, tháo kính râm hoặc khẩu trang để AI nhận diện chính xác nhất.
+              <p className="text-base font-extrabold text-[#111418]">
+                Không tìm thấy ảnh khớp ở mức {threshold.toFixed(2)}
+              </p>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#5A6270] sm:text-sm">
+                Hãy thử kéo độ chính xác xuống khoảng{' '}
+                <strong className="text-[#111418]">0.35 – 0.40</strong> hoặc chụp lại một tấm
+                selfie nhìn thẳng, tháo kính râm.
+              </p>
+              {threshold > 0.35 && selfie && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const relaxed = 0.35;
+                    setThreshold(relaxed);
+                    executeSearch(selfie, selectedAlbum, relaxed);
+                  }}
+                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#111418] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#262B33]"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Tìm lại với độ chính xác 0.35</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Trạng thái chào mừng khi chưa tìm kiếm */}
+      {!hasSearched && !isSearching && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-7">
+            <div className="max-w-xl space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#E94E24]">
+                RunROOE • Tìm ảnh chạy bộ AI
+              </p>
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#111418] sm:text-3xl">
+                Chụp 1 tấm selfie, nhận ngay toàn bộ khoảnh khắc về đích
+              </h2>
+              <p className="text-sm leading-relaxed text-[#5A6270]">
+                Hệ thống tự động nhận diện khuôn mặt trong kho ảnh giải chạy và trả link tải ảnh gốc
+                chất lượng cao trực tiếp từ Google Drive — hoàn toàn miễn phí, không cần đăng nhập.
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#E6E4DD] bg-white/80 p-4">
-              <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
-                <Sun className="h-4 w-4" />
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+                  <Camera className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-extrabold text-[#111418]">1. Chụp rõ mặt</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                  Nhìn thẳng camera, tháo kính râm hoặc khẩu trang để AI nhận diện chuẩn nhất.
+                </p>
               </div>
-              <h3 className="text-sm font-bold text-[#13161B]">Ánh sáng rõ ràng</h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#5A6270]">
-                Tránh ngược nắng gắt. Ảnh xem trước tự nén siêu nhẹ, tiết kiệm dung lượng 4G trên đường chạy.
+
+              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-extrabold text-[#111418]">2. Lọc trong 3 giây</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                  Ảnh selfie tự nén siêu nhẹ cho mạng 4G và không hề bị lưu lại trên máy chủ.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+                  <Download className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-extrabold text-[#111418]">3. Tải ảnh gốc Full HD</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                  Bấm vào ảnh để phóng to kiểm tra và tải bản gốc nguyên chất lượng từ Google Drive.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Danh sách nhanh giải chạy trên Desktop */}
+          {albums.length > 0 && (
+            <div className="hidden rounded-2xl border border-[#E8E6DF] bg-white p-5 lg:block">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#111418]">
+                  <Trophy className="h-4 w-4 text-[#E94E24]" />
+                  <span>Các giải chạy đã sẵn sàng ({albums.length})</span>
+                </h3>
+                {totalFaces > 0 && (
+                  <span className="text-xs font-semibold tabular-nums text-[#5A6270]">
+                    Tổng {totalFaces.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {albums.map((alb) => {
+                  const active = selectedAlbum === alb.name;
+                  return (
+                    <button
+                      key={alb.name}
+                      type="button"
+                      onClick={() => handleSelectAlbum(alb.name)}
+                      className={`flex cursor-pointer items-center justify-between rounded-xl border p-3.5 text-left transition ${
+                        active
+                          ? 'border-[#E94E24] bg-[#FFF1EC]/60'
+                          : 'border-[#E8E6DF] bg-[#FAF9F6] hover:border-[#D5D2C9] hover:bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="truncate text-xs font-extrabold text-[#111418]">
+                          {alb.name}
+                        </p>
+                        {typeof alb.count === 'number' && (
+                          <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                            {alb.count.toLocaleString('vi-VN')} khuôn mặt
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                          active
+                            ? 'bg-[#E94E24] text-white'
+                            : 'bg-white text-[#5A6270] border border-[#E8E6DF]'
+                        }`}
+                      >
+                        {active ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">
+      {/* ================= DESKTOP SHELL (Fixed Left Sidebar + Right Gallery) ================= */}
+      <div className="hidden lg:flex lg:min-h-dvh">
+        <aside className="sticky top-0 flex h-dvh w-[348px] shrink-0 flex-col border-r border-[#E8E6DF] bg-white">
+          <div className="flex h-16 items-center justify-between border-b border-[#E8E6DF] px-5">
+            <a href="/" className="focus:outline-none">
+              <BrandLogo subtitle="Tìm ảnh chạy bộ miễn phí" />
+            </a>
+            {albums.length > 0 && (
+              <span className="rounded-full bg-[#F8F7F4] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#111418]">
+                {albums.length} giải
+              </span>
+            )}
+          </div>
+
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <SelfieUploader
+              selfie={selfie}
+              isSearching={isSearching}
+              compact={true}
+              onSelectFile={handleSelectFile}
+              onClear={handleClearSelfie}
+              onRetrySearch={() => selfie && executeSearch(selfie, selectedAlbum, threshold)}
+            />
+
+            {/* Chọn giải chạy trên Desktop Sidebar */}
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
+                <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                <span>Giải chạy / Album</span>
               </p>
+
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectAlbum('all')}
+                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                    selectedAlbum === 'all'
+                      ? 'bg-[#111418] text-white'
+                      : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
+                  }`}
+                >
+                  <span>Tất cả giải chạy</span>
+                  {totalFaces > 0 && (
+                    <span
+                      className={`tabular-nums text-[11px] ${
+                        selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                      }`}
+                    >
+                      {totalFaces.toLocaleString('vi-VN')}
+                    </span>
+                  )}
+                </button>
+
+                {albums.map((alb) => {
+                  const isActive = selectedAlbum === alb.name;
+                  return (
+                    <button
+                      key={alb.name}
+                      type="button"
+                      onClick={() => handleSelectAlbum(alb.name)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                        isActive
+                          ? 'bg-[#FFF1EC] font-bold text-[#CC3D16] ring-1 ring-[#E94E24]/40'
+                          : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <span className="truncate">{alb.name}</span>
+                      {typeof alb.count === 'number' && (
+                        <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
+                          {alb.count.toLocaleString('vi-VN')}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="rounded-xl border border-[#E6E4DD] bg-white/80 p-4">
-              <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
-                <SlidersHorizontal className="h-4 w-4" />
-              </div>
-              <h3 className="text-sm font-bold text-[#13161B]">Chỉnh độ chính xác</h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#5A6270]">
-                Nếu thiếu ảnh chụp góc nghiêng hoặc lúc đang chạy nhanh, hãy giảm thanh trượt xuống 0.35 – 0.40.
-              </p>
-            </div>
-          </section>
-        )}
-      </main>
+            <div className="border-t border-[#E8E6DF] pt-4">{renderThresholdControl()}</div>
+          </div>
 
-      <footer className="border-t border-[#E6E4DD] bg-white/60 py-4 text-center text-xs text-[#5A6270]">
-        <span>Ảnh gốc lưu trực tiếp trên Google Drive • Tìm kiếm tức thì trên Cloudflare Edge</span>
-        <span className="mx-2 text-[#D5D2C9]">|</span>
-        <a href="/admin" className="font-semibold text-[#5A6270] hover:text-[#13161B]">
-          Quản trị
-        </a>
-      </footer>
+          <div className="flex items-center justify-between border-t border-[#E8E6DF] bg-[#FAF9F6] px-5 py-3 text-[11px] text-[#5A6270]">
+            <span>photo.1a.com.vn</span>
+            <a
+              href="/admin"
+              className="inline-flex items-center gap-1 font-bold text-[#111418] hover:text-[#E94E24]"
+            >
+              <Shield className="h-3.5 w-3.5" />
+              <span>Quản trị</span>
+            </a>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 px-6 py-6 xl:px-8">{renderGalleryContent()}</main>
+      </div>
+
+      {/* ================= MOBILE SHELL (Top Bar + Card Content + 3-Tab Bottom Nav) ================= */}
+      <div className="flex min-h-dvh flex-col lg:hidden">
+        <header className="sticky top-0 z-30 border-b border-[#E8E6DF] bg-[#F8F7F4]/92 backdrop-blur-md">
+          <div className="flex h-14 items-center justify-between px-4">
+            <a href="/" className="focus:outline-none">
+              <BrandLogo size="sm" subtitle="Tìm ảnh chạy bộ" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setMobileTab('albums')}
+              className="max-w-[165px] cursor-pointer truncate rounded-full border border-[#E8E6DF] bg-white px-3 py-1 text-[11px] font-bold text-[#111418]"
+            >
+              {selectedAlbumLabel}
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 pt-4 pb-24">
+          {mobileTab === 'search' && (
+            <div className="space-y-3.5">
+              <SelfieUploader
+                selfie={selfie}
+                isSearching={isSearching}
+                onSelectFile={handleSelectFile}
+                onClear={handleClearSelfie}
+                onRetrySearch={() => selfie && executeSearch(selfie, selectedAlbum, threshold)}
+              />
+
+              {/* Thanh mở nhanh Bộ lọc trên Mobile */}
+              <div className="rounded-2xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen((o) => !o)}
+                  className="flex w-full cursor-pointer items-center justify-between text-xs font-bold text-[#111418]"
+                >
+                  <span className="flex items-center gap-2">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#E94E24]" />
+                    <span>Bộ lọc: {selectedAlbumLabel}</span>
+                    <span className="rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[11px] tabular-nums text-[#CC3D16]">
+                      {threshold.toFixed(2)}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[#5A6270] transition-transform ${
+                      mobileFilterOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {mobileFilterOpen && (
+                  <div className="mt-3 space-y-3.5 border-t border-[#E8E6DF] pt-3">
+                    <div>
+                      <label className="mb-1.5 block text-[11px] font-bold uppercase text-[#5A6270]">
+                        Giải chạy / Album
+                      </label>
+                      <select
+                        value={selectedAlbum}
+                        onChange={(e) => handleSelectAlbum(e.target.value)}
+                        className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#111418]"
+                      >
+                        <option value="all">Tất cả giải chạy</option>
+                        {albums.map((a) => (
+                          <option key={a.name} value={a.name}>
+                            {a.name}
+                            {typeof a.count === 'number' ? ` (${a.count} mặt)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {renderThresholdControl()}
+                  </div>
+                )}
+              </div>
+
+              {renderGalleryContent()}
+            </div>
+          )}
+
+          {mobileTab === 'albums' && (
+            <div className="space-y-3">
+              <div>
+                <h1 className="text-lg font-extrabold text-[#111418]">Chọn giải chạy / Album</h1>
+                <p className="text-xs text-[#5A6270]">
+                  Chọn một giải chạy để lọc nhanh hơn hoặc chọn &ldquo;Tất cả giải chạy&rdquo;.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSelectAlbum('all', true)}
+                className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left transition ${
+                  selectedAlbum === 'all'
+                    ? 'border-[#111418] bg-[#111418] text-white'
+                    : 'border-[#E8E6DF] bg-white text-[#111418]'
+                }`}
+              >
+                <div>
+                  <p className="text-sm font-extrabold">Tất cả giải chạy</p>
+                  <p
+                    className={`mt-0.5 text-xs tabular-nums ${
+                      selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                    }`}
+                  >
+                    {albums.length} giải • {totalFaces.toLocaleString('vi-VN')} khuôn mặt
+                  </p>
+                </div>
+                {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#E94E24]" />}
+              </button>
+
+              {albums.map((alb) => {
+                const active = selectedAlbum === alb.name;
+                return (
+                  <button
+                    key={alb.name}
+                    type="button"
+                    onClick={() => handleSelectAlbum(alb.name, true)}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left shadow-[0_1px_2px_rgba(17,20,24,0.04)] transition ${
+                      active
+                        ? 'border-[#E94E24] bg-[#FFF1EC]/60'
+                        : 'border-[#E8E6DF] bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-3">
+                      <p className="truncate text-sm font-extrabold text-[#111418]">{alb.name}</p>
+                      {typeof alb.count === 'number' && (
+                        <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
+                          {alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                        active ? 'bg-[#E94E24] text-white' : 'bg-[#F8F7F4] text-[#5A6270]'
+                      }`}
+                    >
+                      {active ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {mobileTab === 'guide' && (
+            <div className="space-y-3">
+              <div>
+                <h1 className="text-lg font-extrabold text-[#111418]">Hướng dẫn tìm ảnh chuẩn</h1>
+                <p className="text-xs text-[#5A6270]">
+                  Mẹo giúp RunROOE tìm đủ toàn bộ ảnh chạy bộ của bạn trong 3 giây.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                  <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
+                    <Camera className="h-4 w-4 text-[#E94E24]" />
+                    Chụp selfie nhìn thẳng, bỏ kính râm
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                    Ảnh chụp rõ 2 mắt và không bị ngược sáng sẽ giúp AI trích xuất đặc trưng khuôn
+                    mặt chính xác nhất.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                  <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
+                    <SlidersHorizontal className="h-4 w-4 text-[#E94E24]" />
+                    Cách chỉnh thanh Độ chính xác
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                    Mặc định <strong>0.45</strong> là mức cân bằng. Nếu bạn đeo mũ lưỡi trai hoặc
+                    chạy góc nghiêng bị thiếu ảnh, hãy giảm xuống <strong>0.35 – 0.40</strong>.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                  <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
+                    <Sun className="h-4 w-4 text-[#E94E24]" />
+                    Tải ảnh gốc không giảm chất lượng
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                    Ảnh xem trên lưới là bản nén siêu nhẹ cho 4G. Hãy bấm vào ảnh → bấm nút{' '}
+                    <strong>&ldquo;Tải ảnh gốc&rdquo;</strong> để tải file chất lượng nguyên bản từ
+                    Google Drive.
+                  </p>
+                </div>
+
+                <a
+                  href="/admin"
+                  className="flex items-center justify-between rounded-2xl border border-[#E8E6DF] bg-white p-4 text-xs font-bold text-[#111418]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-[#E94E24]" />
+                    Dành cho BTC / Nhiếp ảnh gia (Trang quản trị)
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#5A6270]" />
+                </a>
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Mobile Fixed Bottom Navigation (3 Tabs) */}
+        <nav
+          aria-label="Điều hướng chính"
+          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E6DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+        >
+          <div className="grid h-16 grid-cols-3">
+            <button
+              type="button"
+              onClick={() => setMobileTab('search')}
+              className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                mobileTab === 'search' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+              }`}
+            >
+              <ScanFace className="h-5 w-5" />
+              <span>Tìm ảnh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileTab('albums')}
+              className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                mobileTab === 'albums' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+              }`}
+            >
+              <Trophy className="h-5 w-5" />
+              <span>Giải chạy ({albums.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileTab('guide')}
+              className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                mobileTab === 'guide' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+              }`}
+            >
+              <BookOpen className="h-5 w-5" />
+              <span>Hướng dẫn</span>
+            </button>
+          </div>
+        </nav>
+      </div>
 
       <LightboxModal
-        results={results}
+        results={sortedResults}
         currentIndex={lightboxIndex}
         onClose={() => setLightboxIndex(null)}
         onNavigate={(idx) => setLightboxIndex(idx)}

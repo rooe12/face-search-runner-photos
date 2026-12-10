@@ -1,4 +1,4 @@
-# 🏃‍♂️ RunSnap — Web Tìm Ảnh Chạy Bộ Theo Khuôn Mặt (Chi Phí 0đ)
+# 🏃‍♂️ RunROOE — Web Tìm Ảnh Chạy Bộ Theo Khuôn Mặt (Chi Phí 0đ)
 
 Hệ thống tìm kiếm ảnh chạy bộ theo khuôn mặt cho VĐV không cần đăng nhập, tối ưu cho điện thoại 4G, lưu ảnh gốc miễn phí trên **Google Drive**, ảnh xem trước siêu nhẹ trên **Cloudflare R2**, tìm kiếm vector miễn phí trên **Pinecone Serverless (Starter 2GB — ~500.000 khuôn mặt)**, và triển khai web + API trên **Cloudflare Pages**.
 

@@ -7,6 +7,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     d1Ready: Boolean(env.ADMIN_DB),
     modalIndexerReady: Boolean(env.MODAL_INDEX_WEBHOOK_URL?.trim()),
     driveApiKeyReady: Boolean(env.GOOGLE_DRIVE_API_KEY?.trim()),
+    publicAppUrl: env.PUBLIC_APP_URL?.trim() || 'https://photo.1a.com.vn',
+    canonicalRedirect: env.CANONICAL_REDIRECT === 'true',
   };
 
   if (!env.ADMIN_DB) {

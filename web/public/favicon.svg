@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#E94E24"/>
+  <!-- Corner scan brackets -->
+  <path d="M16 24V18C16 16.8954 16.8954 16 18 16H24" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <path d="M40 16H46C47.1046 16 48 16.8954 48 18V24" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <path d="M48 40V46C48 47.1046 47.1046 48 46 48H40" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <path d="M24 48H18C16.8954 48 16 47.1046 16 46V40" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <!-- Athletic R / face silhouette -->
+  <circle cx="32" cy="27" r="6" fill="#FFFFFF"/>
+  <path d="M23 41C24.5 36.2 27.8 34 32 34C36.2 34 39.5 36.2 41 41" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+</svg>

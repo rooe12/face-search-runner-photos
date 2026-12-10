@@ -1,5 +1,5 @@
 """
-Modal.com Serverless AI Service + Background Google Drive Indexer cho RunSnap.
+Modal.com Serverless AI Service + Background Google Drive Indexer cho RunROOE.
 
 Cung cấp 2 dịch vụ trên cùng 1 image InsightFace buffalo_l (scale-to-zero, $30/tháng miễn phí):
   1. fastapi_app: API /embed (nhận diện selfie) và /health
@@ -87,7 +87,7 @@ def index_drive_batch(
     analyzer.prepare(ctx_id=-1, det_size=(960, 960))
 
     session = requests.Session()
-    session.headers.update({"User-Agent": "RunSnap-Indexer/1.0"})
+    session.headers.update({"User-Agent": "RunROOE-Indexer/1.0"})
 
     host = pinecone_host.rstrip("/")
     if not host.startswith("https://"):
@@ -358,7 +358,7 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
 def trigger_index():
     from fastapi import FastAPI, HTTPException, Request
 
-    hook_app = FastAPI(title="RunSnap Indexer Trigger")
+    hook_app = FastAPI(title="RunROOE Indexer Trigger")
 
     @hook_app.post("/")
     @hook_app.post("/trigger")

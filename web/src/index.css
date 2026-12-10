@@ -2,15 +2,16 @@
 
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --color-surface: #F7F6F2;
+  --color-surface: #F8F7F4;
   --color-card: #FFFFFF;
-  --color-ink: #13161B;
+  --color-ink: #111418;
   --color-muted: #5A6270;
-  --color-line: #E6E4DD;
+  --color-line: #E8E6DF;
   --color-track: #E94E24;
   --color-track-dark: #CC3D16;
   --color-track-soft: #FFF1EC;
   --color-finish: #0D9459;
+  --color-finish-soft: #E8F7F0;
 }
 
 @layer base {
@@ -33,35 +34,35 @@ input[type="range"].threshold-slider {
   appearance: none;
   height: 6px;
   border-radius: 9999px;
-  background: #E6E4DD;
+  background: #E8E6DF;
   outline: none;
 }
 
 input[type="range"].threshold-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 9999px;
   background: #E94E24;
   border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(19, 22, 27, 0.22);
+  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.22);
   cursor: pointer;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
 input[type="range"].threshold-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.08);
+  transform: scale(1.1);
   background: #CC3D16;
 }
 
 input[type="range"].threshold-slider::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 9999px;
   background: #E94E24;
   border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(19, 22, 27, 0.22);
+  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.22);
   cursor: pointer;
 }
 
@@ -75,12 +76,27 @@ input[type="range"].threshold-slider::-moz-range-thumb {
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #ECEAE3 25%, #F5F4EF 50%, #ECEAE3 75%);
+  background: linear-gradient(90deg, #ECEAE3 25%, #F6F5F0 50%, #ECEAE3 75%);
   background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  animation: shimmer 1.35s ease-in-out infinite;
 }
 
-/* Hide scrollbars cleanly for horizontal album pills */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hide scrollbars cleanly for horizontal pills */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

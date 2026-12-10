@@ -3,6 +3,7 @@ import {
   PINECONE_API_VERSION,
   jsonResponse,
   normalizeBaseUrl,
+  resolveCallbackOrigin,
 } from '../../types';
 import { extractDriveFolderId } from '../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../lib/auth';
@@ -203,7 +204,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return jsonResponse({ error: 'Không thể lưu thông tin album vào D1.' }, 500);
   }
 
-  const origin = new URL(request.url).origin;
+  const origin = resolveCallbackOrigin(request, env);
   const callbackUrl = `${origin}/api/admin/webhook/progress`;
   const webhookSecret = getWebhookSecret(env);
 
