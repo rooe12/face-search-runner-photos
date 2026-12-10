@@ -6,7 +6,12 @@ import {
   resolveCallbackOrigin,
 } from '../../types';
 import {
+  AlbumVisibility,
+  PrivateAlbumScope,
   extractMultipleDriveFolderIds,
+  generateAccessToken,
+  normalizePrivateScope,
+  normalizeVisibility,
   recomputeAlbumAggregate,
 } from '../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../lib/auth';
@@ -30,6 +35,10 @@ interface AlbumRow {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  visibility?: string;
+  access_token?: string;
+  access_passcode?: string;
+  private_scope?: string;
 }
 
 interface AlbumSourceRow {
@@ -130,8 +139,27 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     sourcesByAlbum.set(src.album_id, list);
   }
 
-  const enriched = rows.map((row) => ({
+  // Nếu tài khoản là photographer, ẩn các giải riêng tư (owner_only) của người khác
+  const visibleRows = rows.filter((row) => {
+    const vis = normalizeVisibility(row.visibility);
+    const scope = normalizePrivateScope(row.private_scope);
+    if (
+      vis === 'private' &&
+      scope === 'owner_only' &&
+      auth.user.role !== 'super_admin' &&
+      row.created_by !== auth.user.username
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const enriched = visibleRows.map((row) => ({
     ...row,
+    visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
+    access_token: row.access_token || '',
+    access_passcode: row.access_passcode || '',
+    private_scope: normalizePrivateScope(row.private_scope) as PrivateAlbumScope,
     pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
     sources: sourcesByAlbum.get(row.id) || [],
   }));
@@ -169,6 +197,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     drive_url?: string;
     drive_urls?: string | string[];
     source_label?: string;
+    visibility?: AlbumVisibility;
+    access_passcode?: string;
+    private_scope?: PrivateAlbumScope;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -202,6 +233,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let album: AlbumRow | null = null;
   const customAlbumName = (body.album_name || '').trim();
   const customSourceLabel = (body.source_label || '').trim();
+  const requestedVisibility = normalizeVisibility(body.visibility);
+  const requestedPasscode = (body.access_passcode || '').trim().slice(0, 40);
+  const requestedPrivateScope = normalizePrivateScope(body.private_scope);
 
   if (body.album_id && Number.isInteger(Number(body.album_id))) {
     album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE id = ?')
@@ -209,6 +243,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       .first<AlbumRow>();
     if (!album) {
       return jsonResponse({ error: 'Không tìm thấy giải chạy đã chọn.' }, 404);
+    }
+    if (
+      normalizeVisibility(album.visibility) === 'private' &&
+      normalizePrivateScope(album.private_scope) === 'owner_only' &&
+      auth.user.role !== 'super_admin' &&
+      album.created_by !== auth.user.username
+    ) {
+      return jsonResponse({ error: 'Bạn không có quyền thêm link vào giải riêng tư này.' }, 403);
     }
   } else if (customAlbumName) {
     album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE album_name = ?')
@@ -232,16 +274,25 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!album) {
     const initialName = customAlbumName || `Drive-${folderIds[0].slice(0, 8)}`;
     autoResolveAlbumName = !customAlbumName;
+    const accessToken = requestedVisibility === 'unlisted' ? generateAccessToken(24) : '';
+    const savedPasscode = requestedVisibility === 'unlisted' ? requestedPasscode : '';
+
     album = await env.ADMIN_DB!.prepare(
-      `INSERT INTO albums (album_name, drive_folder_id, drive_url, status, created_by)
-       VALUES (?, ?, ?, 'queued', ?)
+      `INSERT INTO albums
+        (album_name, drive_folder_id, drive_url, status, created_by,
+         visibility, access_token, access_passcode, private_scope)
+       VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)
        RETURNING *`
     )
       .bind(
         initialName,
         folderIds[0],
         `https://drive.google.com/drive/folders/${folderIds[0]}`,
-        auth.user.username
+        auth.user.username,
+        requestedVisibility,
+        accessToken,
+        savedPasscode,
+        requestedPrivateScope
       )
       .first<AlbumRow>();
   }

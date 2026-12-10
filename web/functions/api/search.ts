@@ -7,7 +7,8 @@ import {
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
-import { getAppSettings } from '../lib/db';
+import { getAlbumAccessMap, getAppSettings, timingSafeEqualStr } from '../lib/db';
+import { getAuthenticatedUser } from '../lib/auth';
 
 const DEFAULT_THRESHOLD = 0.45;
 const DEFAULT_LIMIT = 500;
@@ -200,6 +201,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let threshold = DEFAULT_THRESHOLD;
   let album = '';
   let limit = DEFAULT_LIMIT;
+  let accessKey = '';
+  let passcode = '';
 
   const contentType = request.headers.get('content-type') || '';
 
@@ -222,6 +225,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       limit = Math.round(clamp(parseNumber(formData.get('limit'), DEFAULT_LIMIT), 1, MAX_LIMIT));
       const albumVal = formData.get('album');
       album = typeof albumVal === 'string' ? albumVal.trim() : '';
+      const keyVal = formData.get('access_key') ?? formData.get('key');
+      accessKey = typeof keyVal === 'string' ? keyVal.trim() : '';
+      const pinVal = formData.get('passcode');
+      passcode = typeof pinVal === 'string' ? pinVal.trim() : '';
     } else if (contentType.includes('application/json')) {
       const body = (await request.json()) as {
         image_base64?: string;
@@ -229,6 +236,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         threshold?: number | string;
         album?: string;
         limit?: number | string;
+        access_key?: string;
+        key?: string;
+        passcode?: string;
       };
       const rawBase64 = body.image_base64 || body.image;
       if (!rawBase64 || typeof rawBase64 !== 'string') {
@@ -242,6 +252,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       threshold = clamp(parseNumber(body.threshold, DEFAULT_THRESHOLD), 0.1, 0.95);
       limit = Math.round(clamp(parseNumber(body.limit, DEFAULT_LIMIT), 1, MAX_LIMIT));
       album = typeof body.album === 'string' ? body.album.trim() : '';
+      accessKey = typeof (body.access_key || body.key) === 'string' ? (body.access_key || body.key)!.trim() : '';
+      passcode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
     } else {
       return jsonResponse(
         {
@@ -273,8 +285,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const isAllAlbumsRequest = !album || album.toLowerCase() === 'all';
+  const [appSettings, accessMap, sessionUser] = await Promise.all([
+    getAppSettings(env.ADMIN_DB),
+    getAlbumAccessMap(env.ADMIN_DB),
+    getAuthenticatedUser(request, env).catch(() => null),
+  ]);
+
   if (isAllAlbumsRequest) {
-    const appSettings = await getAppSettings(env.ADMIN_DB);
     if (!appSettings.allow_all_albums) {
       return jsonResponse(
         {
@@ -284,6 +301,59 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         },
         400
       );
+    }
+  } else {
+    const meta = accessMap.get(album);
+    if (meta && meta.visibility === 'unlisted') {
+      const staffBypass =
+        Boolean(sessionUser) &&
+        (sessionUser!.role === 'super_admin' || sessionUser!.username === meta.created_by);
+
+      if (!staffBypass) {
+        const keyOk =
+          Boolean(accessKey) &&
+          Boolean(meta.access_token) &&
+          timingSafeEqualStr(accessKey, meta.access_token);
+        if (!keyOk) {
+          return jsonResponse(
+            {
+              error: 'Bạn cần đường link bí mật hợp lệ để tìm ảnh trong giải nội bộ này.',
+              code: 'INVALID_ACCESS_KEY',
+            },
+            403
+          );
+        }
+
+        if (meta.access_passcode) {
+          const pinOk =
+            Boolean(passcode) && timingSafeEqualStr(passcode, meta.access_passcode);
+          if (!pinOk) {
+            return jsonResponse(
+              {
+                error: 'Mã PIN / mật khẩu giải chạy không đúng. Vui lòng nhập lại.',
+                code: 'INVALID_PASSCODE',
+              },
+              403
+            );
+          }
+        }
+      }
+    } else if (meta && meta.visibility === 'private') {
+      const allowed =
+        Boolean(sessionUser) &&
+        (meta.private_scope === 'all_accounts' ||
+          sessionUser!.role === 'super_admin' ||
+          sessionUser!.username === meta.created_by);
+      if (!allowed) {
+        return jsonResponse(
+          {
+            error:
+              'Giải chạy này ở chế độ Riêng tư — chỉ dành cho tài khoản nội bộ đã đăng nhập tại /admin.',
+            code: 'PRIVATE_ALBUM_AUTH_REQUIRED',
+          },
+          403
+        );
+      }
     }
   }
 
@@ -369,7 +439,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!isAllAlbumsRequest) {
       targetNamespaces = [album];
     } else {
-      targetNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
+      const allActiveNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
+      // Không bao giờ trộn ảnh của giải Nội bộ (unlisted) hoặc Riêng tư (private) vào kết quả "Tất cả giải chạy"
+      targetNamespaces = allActiveNamespaces.filter((ns) => {
+        const meta = accessMap.get(ns);
+        return !meta || meta.visibility === 'public';
+      });
       if (targetNamespaces.length === 0) {
         return jsonResponse({
           count: 0,

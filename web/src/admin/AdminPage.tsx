@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   Database,
   ExternalLink,
+  Eye,
   FolderPlus,
   Globe,
   Images,
@@ -27,6 +29,7 @@ import {
   Unlock,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
@@ -38,6 +41,8 @@ import {
   AdminMeResponse,
   AdminRole,
   AdminUser,
+  AlbumVisibility,
+  PrivateAlbumScope,
 } from './types';
 
 type AdminTab = 'overview' | 'albums' | 'users' | 'password';
@@ -96,6 +101,31 @@ function StatusBadge({ status }: { status: 'queued' | 'indexing' | 'done' | 'err
     <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
       <AlertCircle className="h-3 w-3" />
       Lỗi
+    </span>
+  );
+}
+
+function VisibilityBadge({ album }: { album: AdminAlbum }) {
+  if (album.visibility === 'unlisted') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+        <Link2 className="h-2.5 w-2.5" />
+        Link riêng{album.access_passcode ? ' • PIN' : ''}
+      </span>
+    );
+  }
+  if (album.visibility === 'private') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#111418] px-2 py-0.5 text-[10px] font-bold text-white">
+        <Lock className="h-2.5 w-2.5" />
+        {album.private_scope === 'owner_only' ? 'Riêng tư (Chỉ tôi)' : 'Riêng tư (Nội bộ)'}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2 py-0.5 text-[10px] font-bold text-[#0D9459]">
+      <Globe className="h-2.5 w-2.5" />
+      Công khai
     </span>
   );
 }
@@ -160,6 +190,18 @@ export function AdminPage() {
     allow_all_albums: false,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
+
+  // Chế độ hiển thị khi tạo giải mới
+  const [newVisibility, setNewVisibility] = useState<AlbumVisibility>('public');
+  const [newAccessPasscode, setNewAccessPasscode] = useState('');
+  const [newPrivateScope, setNewPrivateScope] = useState<PrivateAlbumScope>('all_accounts');
+
+  // Modal đổi chế độ hiển thị cho giải đã có
+  const [editingVisAlbum, setEditingVisAlbum] = useState<AdminAlbum | null>(null);
+  const [editVis, setEditVis] = useState<AlbumVisibility>('public');
+  const [editPasscode, setEditPasscode] = useState('');
+  const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
+  const [visSaving, setVisSaving] = useState(false);
 
   const loadSession = useCallback(async () => {
     setLoading(true);
@@ -336,8 +378,17 @@ export function AdminPage() {
       };
       if (addMode === 'existing') {
         payload.album_id = Number(targetAlbumId);
-      } else if (albumName.trim()) {
-        payload.album_name = albumName.trim();
+      } else {
+        if (albumName.trim()) {
+          payload.album_name = albumName.trim();
+        }
+        payload.visibility = newVisibility;
+        if (newVisibility === 'unlisted' && newAccessPasscode.trim()) {
+          payload.access_passcode = newAccessPasscode.trim();
+        }
+        if (newVisibility === 'private') {
+          payload.private_scope = newPrivateScope;
+        }
       }
       if (detectedLinksCount === 1 && sourceLabel.trim()) {
         payload.source_label = sourceLabel.trim();
@@ -356,6 +407,7 @@ export function AdminPage() {
       setDriveUrlsInput('');
       setAlbumName('');
       setSourceLabel('');
+      setNewAccessPasscode('');
       setExpandedAlbumIds((prev) => new Set(prev).add(res.album.id));
       toast.success(
         `Đã kích hoạt quét ${res.triggered_sources} link Drive cho giải "${res.album.album_name}"!`
@@ -365,6 +417,80 @@ export function AdminPage() {
       toast.error(err instanceof Error ? err.message : 'Không thể kích hoạt quét link Drive.');
     } finally {
       setAlbumSubmitting(false);
+    }
+  };
+
+  const buildShareLink = (album: AdminAlbum): string => {
+    const base = (capabilities.publicAppUrl || window.location.origin).replace(/\/+$/, '');
+    const params = new URLSearchParams();
+    params.set('album', album.album_name);
+    if (album.visibility === 'unlisted' && album.access_token) {
+      params.set('key', album.access_token);
+    }
+    return `${base}/?${params.toString()}`;
+  };
+
+  const handleCopyShareLink = async (album: AdminAlbum) => {
+    const url = buildShareLink(album);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(
+        album.visibility === 'unlisted' && album.access_passcode
+          ? `Đã sao chép link riêng! (Nhớ gửi kèm Mã PIN: ${album.access_passcode})`
+          : 'Đã sao chép đường link truy cập giải chạy!'
+      );
+    } catch {
+      window.prompt('Sao chép đường link truy cập giải chạy:', url);
+    }
+  };
+
+  const handleOpenVisibilityModal = (album: AdminAlbum) => {
+    setEditingVisAlbum(album);
+    setEditVis(album.visibility || 'public');
+    setEditPasscode(album.access_passcode || '');
+    setEditScope(album.private_scope || 'all_accounts');
+  };
+
+  const handleSaveVisibility = async (regenerateToken = false) => {
+    if (!editingVisAlbum || visSaving) return;
+    setVisSaving(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        visibility: AlbumVisibility;
+        access_token: string;
+        access_passcode: string;
+        private_scope: PrivateAlbumScope;
+      }>(`/api/admin/albums/${editingVisAlbum.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          visibility: editVis,
+          access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
+          private_scope: editScope,
+          regenerate_token: regenerateToken,
+        }),
+      });
+
+      const updated: AdminAlbum = {
+        ...editingVisAlbum,
+        visibility: res.visibility,
+        access_token: res.access_token,
+        access_passcode: res.access_passcode,
+        private_scope: res.private_scope,
+      };
+      setAlbums((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+
+      if (regenerateToken) {
+        setEditingVisAlbum(updated);
+        toast.success('Đã tạo link bí mật mới — link cũ đã bị vô hiệu hóa.');
+      } else {
+        setEditingVisAlbum(null);
+        toast.success(`Đã cập nhật chế độ hiển thị cho giải "${updated.album_name}".`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không cập nhật được chế độ hiển thị.');
+    } finally {
+      setVisSaving(false);
     }
   };
 
@@ -1114,6 +1240,117 @@ export function AdminPage() {
                 </div>
               </div>
 
+              {addMode === 'new' && (
+                <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5 space-y-3">
+                  <div>
+                    <p className="text-xs font-extrabold text-[#111418]">Chế độ hiển thị giải chạy</p>
+                    <p className="mt-0.5 text-[11px] text-[#5A6270]">
+                      Chọn phạm vi truy cập ngay khi tạo (có thể đổi bất cứ lúc nào mà không cần quét lại).
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        {
+                          key: 'public',
+                          title: 'Công khai',
+                          desc: 'Hiện trên trang chủ photo.1a.com.vn',
+                          icon: Globe,
+                        },
+                        {
+                          key: 'unlisted',
+                          title: 'Nội bộ (Link riêng)',
+                          desc: 'Ẩn trang chủ, dùng link bí mật (+PIN)',
+                          icon: Link2,
+                        },
+                        {
+                          key: 'private',
+                          title: 'Riêng tư (Tài khoản)',
+                          desc: 'Chỉ tài khoản nội bộ đã đăng nhập',
+                          icon: Lock,
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const Icon = opt.icon;
+                      const active = newVisibility === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setNewVisibility(opt.key)}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-[#E94E24] bg-white ring-1 ring-[#E94E24]/30'
+                              : 'border-[#E8E6DF] bg-white/60 hover:bg-white'
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                              active
+                                ? 'bg-[#FFF1EC] text-[#E94E24]'
+                                : 'bg-[#F1EFE9] text-[#5A6270]'
+                            }`}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-[#111418]">{opt.title}</p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-[#5A6270]">
+                              {opt.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {newVisibility === 'unlisted' && (
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#111418]">
+                        Mã PIN / Mật khẩu giải (tùy chọn — để trống = chỉ cần link riêng)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={newAccessPasscode}
+                        onChange={(e) => setNewAccessPasscode(e.target.value)}
+                        placeholder="VD: DAR2026 (bỏ trống nếu không cần mã PIN)"
+                        className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none sm:max-w-sm"
+                      />
+                    </div>
+                  )}
+
+                  {newVisibility === 'private' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-[#111418]">Phạm vi tài khoản:</span>
+                      <button
+                        type="button"
+                        onClick={() => setNewPrivateScope('all_accounts')}
+                        className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          newPrivateScope === 'all_accounts'
+                            ? 'bg-[#111418] text-white'
+                            : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                        }`}
+                      >
+                        Mọi tài khoản nội bộ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewPrivateScope('owner_only')}
+                        className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          newPrivateScope === 'owner_only'
+                            ? 'bg-[#111418] text-white'
+                            : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                        }`}
+                      >
+                        Chỉ tôi &amp; Super Admin
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="text-xs font-bold text-[#111418]">
@@ -1251,7 +1488,10 @@ export function AdminPage() {
                                   )}
                                 </span>
                                 <div>
-                                  <p className="font-extrabold text-[#111418]">{alb.album_name}</p>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="font-extrabold text-[#111418]">{alb.album_name}</p>
+                                    <VisibilityBadge album={alb} />
+                                  </div>
                                   <p className="mt-0.5 text-[11px] text-[#5A6270]">
                                     <span className="font-semibold text-[#E94E24]">
                                       {sourceCount} nguồn Drive
@@ -1295,7 +1535,30 @@ export function AdminPage() {
                             </td>
 
                             <td className="px-4 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-1.5">
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                {alb.visibility === 'unlisted' && alb.access_token && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyShareLink(alb)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                    Copy link
+                                  </button>
+                                )}
+
+                                {(user.role === 'super_admin' ||
+                                  alb.created_by === user.username) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenVisibilityModal(alb)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
+                                  >
+                                    <Eye className="h-3 w-3" />
+                                    Hiển thị
+                                  </button>
+                                )}
+
                                 <button
                                   type="button"
                                   onClick={() => handleOpenAddLinksForAlbum(alb)}
@@ -1384,13 +1647,16 @@ export function AdminPage() {
                             <h3 className="truncate text-sm font-extrabold text-[#111418]">
                               {alb.album_name}
                             </h3>
-                            <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
-                              <strong className="text-[#E94E24]">{sourceCount} link Drive</strong> •{' '}
-                              <strong className="text-[#111418]">
-                                {faces.toLocaleString('vi-VN')}
-                              </strong>{' '}
-                              mặt
-                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <VisibilityBadge album={alb} />
+                              <span className="text-[11px] tabular-nums text-[#5A6270]">
+                                <strong className="text-[#E94E24]">{sourceCount} link</strong> •{' '}
+                                <strong className="text-[#111418]">
+                                  {faces.toLocaleString('vi-VN')}
+                                </strong>{' '}
+                                mặt
+                              </span>
+                            </div>
                           </div>
                         </button>
                         <StatusBadge status={alb.status} />
@@ -1406,10 +1672,32 @@ export function AdminPage() {
                       )}
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
+                        {alb.visibility === 'unlisted' && alb.access_token && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyShareLink(alb)}
+                            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy link
+                          </button>
+                        )}
+
+                        {(user.role === 'super_admin' || alb.created_by === user.username) && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenVisibilityModal(alb)}
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Hiển thị
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => handleOpenAddLinksForAlbum(alb)}
-                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] py-2 text-xs font-bold text-[#CC3D16]"
+                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-2 text-xs font-bold text-[#CC3D16]"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Thêm link
@@ -1857,6 +2145,196 @@ export function AdminPage() {
           </div>
         </nav>
       </div>
+
+      {/* ================= MODAL: CHỈNH CHẾ ĐỘ HIỂN THỊ GIẢI CHẠY ================= */}
+      {editingVisAlbum && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D1014]/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-[#111418]">
+                  Chế độ hiển thị giải chạy
+                </h2>
+                <p className="mt-0.5 truncate text-xs text-[#5A6270]">
+                  {editingVisAlbum.album_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingVisAlbum(null)}
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] text-[#5A6270] hover:bg-[#F8F7F4]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {(
+                [
+                  {
+                    key: 'public',
+                    title: 'Công khai',
+                    desc: 'Hiển thị bình thường trên photo.1a.com.vn cho mọi VĐV.',
+                    icon: Globe,
+                  },
+                  {
+                    key: 'unlisted',
+                    title: 'Nội bộ (Link riêng + Mã PIN tùy chọn)',
+                    desc: 'Ẩn khỏi trang chủ. Chỉ ai có link bí mật (và PIN nếu đặt) mới tìm được ảnh.',
+                    icon: Link2,
+                  },
+                  {
+                    key: 'private',
+                    title: 'Riêng tư (Chỉ tài khoản nội bộ)',
+                    desc: 'Ẩn hoàn toàn. Bắt buộc đăng nhập tài khoản quản trị/nhiếp ảnh gia mới tìm được.',
+                    icon: Lock,
+                  },
+                ] as const
+              ).map((opt) => {
+                const Icon = opt.icon;
+                const active = editVis === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setEditVis(opt.key)}
+                    className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition ${
+                      active
+                        ? 'border-[#E94E24] bg-[#FFF8F5] ring-1 ring-[#E94E24]/30'
+                        : 'border-[#E8E6DF] bg-[#FAF9F6] hover:bg-white'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        active ? 'bg-[#E94E24] text-white' : 'bg-white text-[#5A6270]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-extrabold text-[#111418]">{opt.title}</p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#5A6270]">
+                        {opt.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {editVis === 'unlisted' && (
+              <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#111418]">
+                    Mã PIN / Mật khẩu giải (để trống = không cần PIN)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={editPasscode}
+                    onChange={(e) => setEditPasscode(e.target.value)}
+                    placeholder="VD: DAR2026"
+                    className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  />
+                </div>
+
+                {editingVisAlbum.access_token && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-amber-950">Link bí mật hiện tại:</p>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={buildShareLink({
+                          ...editingVisAlbum,
+                          visibility: 'unlisted',
+                        })}
+                        className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#111418]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyShareLink({
+                            ...editingVisAlbum,
+                            visibility: 'unlisted',
+                            access_passcode: editPasscode.trim(),
+                          })
+                        }
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#111418] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#262B33]"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Copy
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={visSaving}
+                      onClick={() => handleSaveVisibility(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-amber-900 underline hover:text-[#E94E24] disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Tạo lại link bí mật mới (hủy link cũ)
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {editVis === 'private' && (
+              <div className="mt-4 space-y-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                <p className="text-xs font-bold text-[#111418]">Ai được phép xem &amp; tìm giải này?</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditScope('all_accounts')}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      editScope === 'all_accounts'
+                        ? 'bg-[#111418] text-white'
+                        : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                    }`}
+                  >
+                    Mọi tài khoản nội bộ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditScope('owner_only')}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      editScope === 'owner_only'
+                        ? 'bg-[#111418] text-white'
+                        : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                    }`}
+                  >
+                    Chỉ người tạo (@{editingVisAlbum.created_by}) &amp; Super Admin
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingVisAlbum(null)}
+                className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-white px-4 py-2 text-xs font-bold text-[#111418] hover:bg-[#FAF9F6]"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={visSaving}
+                onClick={() => handleSaveVisibility(false)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#CC3D16] disabled:opacity-55"
+              >
+                {visSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Lưu thay đổi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -96,6 +96,21 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     // Cột đã tồn tại
   }
 
+  // Nâng cấp an toàn các cột chế độ hiển thị cho bảng albums cũ
+  const albumAlterStatements = [
+    `ALTER TABLE albums ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'`,
+    `ALTER TABLE albums ADD COLUMN access_token TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN access_passcode TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN private_scope TEXT NOT NULL DEFAULT 'all_accounts'`,
+  ];
+  for (const sql of albumAlterStatements) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Cột đã tồn tại
+    }
+  }
+
   // Tự động di chuyển các album cũ đã có drive_folder_id sang bảng album_sources (không mất dữ liệu)
   try {
     await db
@@ -319,4 +334,96 @@ export async function setAppSetting(
     .bind(key, value, updatedBy)
     .run();
 }
+
+export type AlbumVisibility = 'public' | 'unlisted' | 'private';
+export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
+
+export interface AlbumAccessMeta {
+  id: number;
+  album_name: string;
+  visibility: AlbumVisibility;
+  access_token: string;
+  access_passcode: string;
+  private_scope: PrivateAlbumScope;
+  created_by: string;
+}
+
+export function normalizeVisibility(raw: unknown): AlbumVisibility {
+  if (raw === 'unlisted' || raw === 'private' || raw === 'public') {
+    return raw;
+  }
+  return 'public';
+}
+
+export function normalizePrivateScope(raw: unknown): PrivateAlbumScope {
+  if (raw === 'owner_only' || raw === 'all_accounts') {
+    return raw;
+  }
+  return 'all_accounts';
+}
+
+export function generateAccessToken(length = 24): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+export async function getAlbumAccessMap(
+  db: D1Database | undefined
+): Promise<Map<string, AlbumAccessMeta>> {
+  const map = new Map<string, AlbumAccessMeta>();
+  if (!db) return map;
+
+  try {
+    await ensureAdminSchema(db);
+    const { results } = await db
+      .prepare(
+        `SELECT id, album_name, visibility, access_token, access_passcode, private_scope, created_by
+         FROM albums`
+      )
+      .all<{
+        id: number;
+        album_name: string;
+        visibility: string;
+        access_token: string;
+        access_passcode: string;
+        private_scope: string;
+        created_by: string;
+      }>();
+
+    for (const row of results || []) {
+      map.set(row.album_name, {
+        id: row.id,
+        album_name: row.album_name,
+        visibility: normalizeVisibility(row.visibility),
+        access_token: row.access_token || '',
+        access_passcode: row.access_passcode || '',
+        private_scope: normalizePrivateScope(row.private_scope),
+        created_by: row.created_by || '',
+      });
+    }
+  } catch {
+    // Fallback an toàn nếu D1 tạm thời lỗi
+  }
+
+  return map;
+}
+
 

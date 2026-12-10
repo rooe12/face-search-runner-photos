@@ -5,7 +5,14 @@ import {
   normalizeBaseUrl,
   resolveCallbackOrigin,
 } from '../../../types';
-import { recomputeAlbumAggregate } from '../../../lib/db';
+import {
+  AlbumVisibility,
+  PrivateAlbumScope,
+  generateAccessToken,
+  normalizePrivateScope,
+  normalizeVisibility,
+  recomputeAlbumAggregate,
+} from '../../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../../lib/auth';
 
 interface AlbumRow {
@@ -14,6 +21,11 @@ interface AlbumRow {
   drive_folder_id: string;
   drive_url: string;
   status: string;
+  created_by: string;
+  visibility?: string;
+  access_token?: string;
+  access_passcode?: string;
+  private_scope?: string;
 }
 
 interface AlbumSourceRow {
@@ -24,6 +36,111 @@ interface AlbumSourceRow {
   drive_url: string;
   status: string;
 }
+
+function canManageAlbum(
+  album: { created_by?: string; visibility?: string; private_scope?: string },
+  user: { username: string; role: string }
+): boolean {
+  if (user.role === 'super_admin') return true;
+  if (
+    normalizeVisibility(album.visibility) === 'private' &&
+    normalizePrivateScope(album.private_scope) === 'owner_only'
+  ) {
+    return album.created_by === user.username;
+  }
+  return true;
+}
+
+// PATCH /api/admin/albums/:id -> Đổi chế độ hiển thị (Công khai / Link riêng + PIN / Riêng tư) không cần quét lại
+export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
+  const auth = await requireAdmin(request, env);
+  if ('error' in auth) return auth.error;
+
+  const albumId = Number(params.id);
+  if (!Number.isInteger(albumId) || albumId <= 0) {
+    return jsonResponse({ error: 'ID album không hợp lệ.' }, 400);
+  }
+
+  const album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE id = ?')
+    .bind(albumId)
+    .first<AlbumRow>();
+
+  if (!album) {
+    return jsonResponse({ error: 'Không tìm thấy giải chạy.' }, 404);
+  }
+
+  // Chỉ Super Admin hoặc chính người tạo giải mới được đổi chế độ hiển thị
+  if (auth.user.role !== 'super_admin' && album.created_by !== auth.user.username) {
+    return jsonResponse(
+      { error: 'Chỉ Super Admin hoặc người tạo giải mới được thay đổi chế độ hiển thị.' },
+      403
+    );
+  }
+
+  let body: {
+    visibility?: AlbumVisibility;
+    access_passcode?: string;
+    private_scope?: PrivateAlbumScope;
+    regenerate_token?: boolean;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
+  }
+
+  const nextVisibility =
+    body.visibility !== undefined
+      ? normalizeVisibility(body.visibility)
+      : normalizeVisibility(album.visibility);
+
+  const nextPrivateScope =
+    body.private_scope !== undefined
+      ? normalizePrivateScope(body.private_scope)
+      : normalizePrivateScope(album.private_scope);
+
+  const nextPasscode =
+    body.access_passcode !== undefined
+      ? String(body.access_passcode).trim().slice(0, 40)
+      : album.access_passcode || '';
+
+  let nextToken = album.access_token || '';
+  if (nextVisibility === 'unlisted') {
+    if (!nextToken || body.regenerate_token) {
+      nextToken = generateAccessToken(24);
+    }
+  } else if (body.regenerate_token) {
+    nextToken = generateAccessToken(24);
+  }
+
+  await env.ADMIN_DB!.prepare(
+    `UPDATE albums
+     SET visibility = ?,
+         access_token = ?,
+         access_passcode = ?,
+         private_scope = ?,
+         updated_at = datetime('now')
+     WHERE id = ?`
+  )
+    .bind(
+      nextVisibility,
+      nextToken,
+      nextVisibility === 'unlisted' ? nextPasscode : '',
+      nextPrivateScope,
+      album.id
+    )
+    .run();
+
+  return jsonResponse({
+    ok: true,
+    album_id: album.id,
+    album_name: album.album_name,
+    visibility: nextVisibility,
+    access_token: nextToken,
+    access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',
+    private_scope: nextPrivateScope,
+  });
+};
 
 // POST /api/admin/albums/:id -> Quét bổ sung 1 nguồn cụ thể ({ source_id }) hoặc TOÀN BỘ nguồn Drive của giải
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }) => {
@@ -41,6 +158,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   if (!album) {
     return jsonResponse({ error: 'Không tìm thấy giải chạy.' }, 404);
+  }
+
+  if (!canManageAlbum(album, auth.user)) {
+    return jsonResponse({ error: 'Bạn không có quyền thao tác với giải riêng tư này.' }, 403);
   }
 
   let body: { source_id?: number } = {};
@@ -183,12 +304,24 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     return jsonResponse({ error: 'ID album không hợp lệ.' }, 400);
   }
 
-  const album = await env.ADMIN_DB!.prepare('SELECT id, album_name FROM albums WHERE id = ?')
+  const album = await env.ADMIN_DB!.prepare(
+    'SELECT id, album_name, created_by, visibility, private_scope FROM albums WHERE id = ?'
+  )
     .bind(albumId)
-    .first<{ id: number; album_name: string }>();
+    .first<{
+      id: number;
+      album_name: string;
+      created_by: string;
+      visibility?: string;
+      private_scope?: string;
+    }>();
 
   if (!album) {
     return jsonResponse({ error: 'Không tìm thấy giải chạy.' }, 404);
+  }
+
+  if (!canManageAlbum(album, auth.user)) {
+    return jsonResponse({ error: 'Bạn không có quyền xóa giải riêng tư này.' }, 403);
   }
 
   const pineconeHost = env.PINECONE_INDEX_HOST

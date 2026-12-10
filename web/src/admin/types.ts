@@ -45,6 +45,9 @@ export interface AdminAlbumSource {
   completed_at: string | null;
 }
 
+export type AlbumVisibility = 'public' | 'unlisted' | 'private';
+export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
+
 export interface AdminAlbum {
   id: number;
   album_name: string;
@@ -62,6 +65,10 @@ export interface AdminAlbum {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  visibility: AlbumVisibility;
+  access_token: string;
+  access_passcode: string;
+  private_scope: PrivateAlbumScope;
   pinecone_faces: number;
   sources: AdminAlbumSource[];
 }

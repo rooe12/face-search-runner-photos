@@ -5,7 +5,14 @@ import {
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
-import { getAppSettings } from '../lib/db';
+import {
+  AlbumAccessMeta,
+  AlbumVisibility,
+  getAlbumAccessMap,
+  getAppSettings,
+  timingSafeEqualStr,
+} from '../lib/db';
+import { SessionUser, getAuthenticatedUser } from '../lib/auth';
 
 interface PineconeStatsResponse {
   namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
@@ -14,6 +21,8 @@ interface PineconeStatsResponse {
 export interface AlbumSummary {
   name: string;
   count?: number;
+  visibility?: AlbumVisibility;
+  requires_passcode?: boolean;
 }
 
 function parseDefaultAlbums(raw?: string): AlbumSummary[] {
@@ -22,7 +31,20 @@ function parseDefaultAlbums(raw?: string): AlbumSummary[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((name) => ({ name }));
+    .map((name) => ({ name, visibility: 'public' as const }));
+}
+
+function canViewPrivateAlbum(meta: AlbumAccessMeta, user: SessionUser | null): boolean {
+  if (!user) return false;
+  if (meta.private_scope === 'owner_only') {
+    return user.role === 'super_admin' || user.username === meta.created_by;
+  }
+  return true;
+}
+
+function isAdminOrOwner(meta: AlbumAccessMeta, user: SessionUser | null): boolean {
+  if (!user) return false;
+  return user.role === 'super_admin' || user.username === meta.created_by;
 }
 
 export const onRequestOptions: PagesFunction<Env> = async () => {
@@ -30,63 +52,166 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 };
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
-  const { env } = context;
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const requestedAlbum = (url.searchParams.get('album') || '').trim();
+  const requestedKey = (url.searchParams.get('key') || '').trim();
+
   const fallbackAlbums = parseDefaultAlbums(env.DEFAULT_ALBUMS);
-  const settings = await getAppSettings(env.ADMIN_DB);
+  const [settings, accessMap, sessionUser] = await Promise.all([
+    getAppSettings(env.ADMIN_DB),
+    getAlbumAccessMap(env.ADMIN_DB),
+    getAuthenticatedUser(request, env).catch(() => null),
+  ]);
+
+  const viewer = sessionUser
+    ? {
+        username: sessionUser.username,
+        display_name: sessionUser.display_name,
+        role: sessionUser.role,
+      }
+    : null;
 
   const pineconeHost = env.PINECONE_INDEX_HOST
     ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
     : '';
   const pineconeApiKey = env.PINECONE_API_KEY?.trim() || '';
 
-  if (!pineconeHost || !pineconeApiKey) {
-    return jsonResponse(
-      { albums: fallbackAlbums, settings, source: 'fallback' },
-      200,
-      { 'Cache-Control': 'no-store' }
-    );
+  const namespaceCounts = new Map<string, number>();
+  let source = 'fallback';
+
+  if (pineconeHost && pineconeApiKey) {
+    try {
+      const res = await fetch(`${pineconeHost}/describe_index_stats`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Api-Key': pineconeApiKey,
+          'X-Pinecone-Api-Version': PINECONE_API_VERSION,
+        },
+        body: '{}',
+      });
+
+      if (res.ok) {
+        const json = (await res.json()) as PineconeStatsResponse;
+        const nsMap = json.namespaces ?? {};
+        for (const [rawName, info] of Object.entries(nsMap)) {
+          const name = rawName.trim();
+          const count = info.vectorCount ?? info.recordCount ?? 0;
+          if (name && count > 0) {
+            namespaceCounts.set(name, count);
+          }
+        }
+        if (namespaceCounts.size > 0) {
+          source = 'pinecone_namespaces';
+        }
+      }
+    } catch {
+      // Giữ fallback
+    }
   }
 
-  try {
-    const res = await fetch(`${pineconeHost}/describe_index_stats`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Api-Key': pineconeApiKey,
-        'X-Pinecone-Api-Version': PINECONE_API_VERSION,
-      },
-      body: '{}',
-    });
+  // Lọc danh sách giải được phép hiển thị cho người dùng hiện tại
+  const rawList: Array<{ name: string; count?: number }> =
+    namespaceCounts.size > 0
+      ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
+      : fallbackAlbums;
 
-    if (res.ok) {
-      const json = (await res.json()) as PineconeStatsResponse;
-      const nsMap = json.namespaces ?? {};
-
-      const albums: AlbumSummary[] = Object.entries(nsMap)
-        .filter(([name, info]) => {
-          const count = info.vectorCount ?? info.recordCount ?? 0;
-          return name.trim().length > 0 && count > 0;
-        })
-        .map(([name, info]) => ({
-          name: name.trim(),
-          count: info.vectorCount ?? info.recordCount ?? 0,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-
-      if (albums.length > 0) {
-        return jsonResponse(
-          { albums, settings, source: 'pinecone_namespaces' },
-          200,
-          { 'Cache-Control': 'no-store' }
-        );
+  const visibleAlbums: AlbumSummary[] = [];
+  for (const item of rawList) {
+    const meta = accessMap.get(item.name);
+    if (!meta || meta.visibility === 'public') {
+      visibleAlbums.push({
+        name: item.name,
+        count: item.count,
+        visibility: 'public',
+      });
+    } else if (meta.visibility === 'private') {
+      if (canViewPrivateAlbum(meta, sessionUser)) {
+        visibleAlbums.push({
+          name: item.name,
+          count: item.count,
+          visibility: 'private',
+        });
       }
     }
-  } catch {
-    // Fallback phía dưới
+    // visibility === 'unlisted' KHÔNG BAO GIỜ xuất hiện trong danh sách chung
+  }
+
+  visibleAlbums.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+
+  // Xử lý mở giải qua link trực tiếp (?album=...&key=...)
+  let unlockedAlbum: AlbumSummary | null = null;
+  let linkError: string | null = null;
+  let linkErrorCode: 'INVALID_LINK' | 'AUTH_REQUIRED' | 'NOT_FOUND' | null = null;
+
+  if (requestedAlbum) {
+    const meta = accessMap.get(requestedAlbum);
+    const faceCount = namespaceCounts.get(requestedAlbum) ?? 0;
+
+    if (meta) {
+      if (meta.visibility === 'unlisted') {
+        const staffBypass = isAdminOrOwner(meta, sessionUser);
+        const keyValid =
+          Boolean(requestedKey) &&
+          Boolean(meta.access_token) &&
+          timingSafeEqualStr(requestedKey, meta.access_token);
+
+        if (staffBypass || keyValid) {
+          unlockedAlbum = {
+            name: meta.album_name,
+            count: faceCount,
+            visibility: 'unlisted',
+            requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
+          };
+        } else {
+          linkError = 'Đường dẫn truy cập giải nội bộ không hợp lệ hoặc đã bị thu hồi.';
+          linkErrorCode = 'INVALID_LINK';
+        }
+      } else if (meta.visibility === 'private') {
+        if (canViewPrivateAlbum(meta, sessionUser)) {
+          unlockedAlbum = {
+            name: meta.album_name,
+            count: faceCount,
+            visibility: 'private',
+            requires_passcode: false,
+          };
+        } else {
+          linkError =
+            'Giải chạy này ở chế độ Riêng tư — vui lòng đăng nhập tài khoản nội bộ tại trang quản trị.';
+          linkErrorCode = 'AUTH_REQUIRED';
+        }
+      } else {
+        unlockedAlbum = {
+          name: meta.album_name,
+          count: faceCount,
+          visibility: 'public',
+          requires_passcode: false,
+        };
+      }
+    } else if (namespaceCounts.has(requestedAlbum)) {
+      unlockedAlbum = {
+        name: requestedAlbum,
+        count: faceCount,
+        visibility: 'public',
+        requires_passcode: false,
+      };
+    } else {
+      linkError = 'Không tìm thấy giải chạy theo đường dẫn này.';
+      linkErrorCode = 'NOT_FOUND';
+    }
   }
 
   return jsonResponse(
-    { albums: fallbackAlbums, settings, source: 'fallback' },
+    {
+      albums: visibleAlbums,
+      settings,
+      viewer,
+      unlocked_album: unlockedAlbum,
+      link_error: linkError,
+      link_error_code: linkErrorCode,
+      source,
+    },
     200,
     { 'Cache-Control': 'no-store' }
   );

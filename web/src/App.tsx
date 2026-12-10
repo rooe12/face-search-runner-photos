@@ -10,6 +10,9 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  KeyRound,
+  Link2,
+  Lock,
   ScanFace,
   SearchX,
   Shield,
@@ -36,6 +39,7 @@ import {
   SearchErrorResponse,
   SearchResponse,
   SearchResultItem,
+  ViewerInfo,
 } from './types';
 import { prepareSelfieForUpload } from './utils/image';
 
@@ -58,6 +62,13 @@ export default function App() {
   const [allowAllAlbums, setAllowAllAlbums] = useState<boolean>(false);
   const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
   const [selectedAlbum, setSelectedAlbum] = useState<string>('');
+  const [viewer, setViewer] = useState<ViewerInfo | null>(null);
+  const [unlockedAlbum, setUnlockedAlbum] = useState<AlbumSummary | null>(null);
+  const [accessKey, setAccessKey] = useState<string>('');
+  const [passcode, setPasscode] = useState<string>('');
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkErrorCode, setLinkErrorCode] = useState<string | null>(null);
+
   const [threshold, setThreshold] = useState<number>(DEFAULT_THRESHOLD);
   const [sortMode, setSortMode] = useState<SortMode>('score');
   const [mobileTab, setMobileTab] = useState<MobileTab>('search');
@@ -84,22 +95,47 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/albums', { cache: 'no-store' })
+    const params = new URLSearchParams(window.location.search);
+    const urlAlbum = (params.get('album') || '').trim();
+    const urlKey = (params.get('key') || '').trim();
+    setAccessKey(urlKey);
+
+    const apiParams = new URLSearchParams();
+    if (urlAlbum) apiParams.set('album', urlAlbum);
+    if (urlKey) apiParams.set('key', urlKey);
+    const endpoint = apiParams.toString() ? `/api/albums?${apiParams.toString()}` : '/api/albums';
+
+    fetch(endpoint, { cache: 'no-store', credentials: 'include' })
       .then((res) => (res.ok ? (res.json() as Promise<AlbumsResponse>) : null))
       .then((data) => {
         if (!active || !data) return;
-        const list = Array.isArray(data.albums) ? data.albums : [];
+        const baseList = Array.isArray(data.albums) ? data.albums : [];
         const allowAll = Boolean(data.settings?.allow_all_albums);
-        setAlbums(list);
+        const unlocked = data.unlocked_album ?? null;
+
+        setViewer(data.viewer ?? null);
+        setUnlockedAlbum(unlocked);
+        setLinkError(data.link_error ?? null);
+        setLinkErrorCode(data.link_error_code ?? null);
         setAllowAllAlbums(allowAll);
+
+        const mergedList =
+          unlocked && !baseList.some((a) => a.name === unlocked.name)
+            ? [unlocked, ...baseList]
+            : baseList;
+        setAlbums(mergedList);
+
         setSelectedAlbum((prev) => {
+          if (unlocked) {
+            return unlocked.name;
+          }
           if (allowAll) {
             return prev || 'all';
           }
-          if (prev && prev !== 'all' && list.some((a) => a.name === prev)) {
+          if (prev && prev !== 'all' && mergedList.some((a) => a.name === prev)) {
             return prev;
           }
-          return list[0]?.name || '';
+          return mergedList[0]?.name || '';
         });
       })
       .catch(() => {})
@@ -124,10 +160,37 @@ export default function App() {
     }
   };
 
+  const isViewingPasscodeAlbum = Boolean(
+    unlockedAlbum &&
+      unlockedAlbum.requires_passcode &&
+      selectedAlbum === unlockedAlbum.name
+  );
+
   const executeSearch = useCallback(
-    async (targetSelfie: PreparedSelfie, targetAlbum: string, targetThreshold: number) => {
+    async (
+      targetSelfie: PreparedSelfie,
+      targetAlbum: string,
+      targetThreshold: number,
+      overridePasscode?: string
+    ) => {
       if (!allowAllAlbums && (!targetAlbum || targetAlbum === 'all')) {
         const msg = 'Vui lòng chọn một giải chạy cụ thể trước khi tìm ảnh.';
+        setErrorMessage(msg);
+        setResults([]);
+        setHasMoreServerResults(false);
+        setHasSearched(true);
+        toast.error(msg);
+        return;
+      }
+
+      const activePin = (overridePasscode ?? passcode).trim();
+      const needsPin = Boolean(
+        unlockedAlbum &&
+          unlockedAlbum.requires_passcode &&
+          targetAlbum === unlockedAlbum.name
+      );
+      if (needsPin && !activePin) {
+        const msg = 'Giải nội bộ này yêu cầu Mã PIN. Hãy nhập Mã PIN rồi bấm tìm lại.';
         setErrorMessage(msg);
         setResults([]);
         setHasMoreServerResults(false);
@@ -155,11 +218,18 @@ export default function App() {
       if (targetAlbum && targetAlbum !== 'all') {
         formData.append('album', targetAlbum);
       }
+      if (unlockedAlbum && targetAlbum === unlockedAlbum.name && accessKey) {
+        formData.append('access_key', accessKey);
+      }
+      if (needsPin && activePin) {
+        formData.append('passcode', activePin);
+      }
 
       try {
         const res = await fetch('/api/search', {
           method: 'POST',
           body: formData,
+          credentials: 'include',
           signal: controller.signal,
         });
 
@@ -208,7 +278,7 @@ export default function App() {
         setSearchStage('idle');
       }
     },
-    [allowAllAlbums, toast]
+    [allowAllAlbums, unlockedAlbum, accessKey, passcode, toast]
   );
 
   const handleSelectFile = useCallback(
@@ -381,9 +451,111 @@ export default function App() {
     </div>
   );
 
+  const renderAccessBanner = () => (
+    <>
+      {linkError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-950"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="space-y-0.5">
+              <p className="font-extrabold">Không thể mở giải từ đường dẫn</p>
+              <p className="leading-relaxed text-amber-900">{linkError}</p>
+            </div>
+          </div>
+          {linkErrorCode === 'AUTH_REQUIRED' && (
+            <a
+              href="/admin"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111418] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#262B33]"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Đăng nhập nội bộ</span>
+            </a>
+          )}
+        </div>
+      )}
+
+      {unlockedAlbum &&
+        unlockedAlbum.visibility === 'unlisted' &&
+        selectedAlbum === unlockedAlbum.name && (
+          <div className="rounded-2xl border border-[#E94E24]/30 bg-[#FFF8F5] p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-extrabold text-[#CC3D16]">
+                  <Link2 className="h-3 w-3" />
+                  Giải nội bộ (Link riêng)
+                </span>
+                <span className="text-xs font-extrabold text-[#111418]">
+                  {unlockedAlbum.name}
+                </span>
+              </div>
+              {isViewingPasscodeAlbum && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  <KeyRound className="h-3 w-3" />
+                  Yêu cầu Mã PIN
+                </span>
+              )}
+            </div>
+
+            {isViewingPasscodeAlbum && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (selfie) {
+                    executeSearch(selfie, selectedAlbum, threshold, passcode);
+                  } else {
+                    toast.info('Đã lưu Mã PIN — hãy chụp hoặc chọn ảnh selfie để tìm kiếm.');
+                  }
+                }}
+                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+              >
+                <div className="relative flex-1">
+                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                  <input
+                    type="password"
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                    placeholder="Nhập Mã PIN / mật khẩu giải để mở khóa tìm ảnh..."
+                    className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  />
+                </div>
+                {selfie && (
+                  <button
+                    type="submit"
+                    disabled={isSearching || !passcode.trim()}
+                    className="cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#CC3D16] disabled:opacity-50"
+                  >
+                    Xác nhận &amp; tìm ảnh
+                  </button>
+                )}
+              </form>
+            )}
+          </div>
+        )}
+
+      {viewer && albums.some((a) => a.visibility === 'private') && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2 text-[11px] text-[#5A6270]">
+          <span className="flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-[#E94E24]" />
+            <span>
+              Đang đăng nhập nội bộ <strong className="text-[#111418]">@{viewer.username}</strong>{' '}
+              — hiển thị thêm các giải Riêng tư của bạn.
+            </span>
+          </span>
+          <a href="/admin" className="shrink-0 font-bold text-[#E94E24] hover:underline">
+            Quản trị →
+          </a>
+        </div>
+      )}
+    </>
+  );
+
   // Nội dung khu vực kết quả ảnh (dùng chung Desktop Right + Mobile Tab Tìm ảnh)
   const renderGalleryContent = () => (
     <div className={`space-y-4 ${selectMode ? 'pb-36 lg:pb-28' : ''}`}>
+      {renderAccessBanner()}
       <SearchStepper stage={searchStage} />
 
       {!isSearching && errorMessage && (
@@ -751,7 +923,15 @@ export default function App() {
                           : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
                       }`}
                     >
-                      <span className="truncate">{alb.name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {alb.visibility === 'private' && (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                        )}
+                        {alb.visibility === 'unlisted' && (
+                          <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                        )}
+                        <span className="truncate">{alb.name}</span>
+                      </span>
                       {typeof alb.count === 'number' && (
                         <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
                           {alb.count.toLocaleString('vi-VN')}
@@ -908,7 +1088,15 @@ export default function App() {
                     }`}
                   >
                     <div className="min-w-0 pr-3">
-                      <p className="truncate text-sm font-extrabold text-[#111418]">{alb.name}</p>
+                      <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#111418]">
+                        {alb.visibility === 'private' && (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                        )}
+                        {alb.visibility === 'unlisted' && (
+                          <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                        )}
+                        <span className="truncate">{alb.name}</span>
+                      </p>
                       {typeof alb.count === 'number' && (
                         <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
                           {alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục
