@@ -14,4 +14,4 @@ database_id = "2d4fec14-8e2f-439d-b970-d99d11891d84"
 [vars]
 PUBLIC_APP_URL = "https://photo.1a.com.vn"
 ALLOWED_ORIGINS = "https://photo.1a.com.vn,https://1a.com.vn"
-CANONICAL_REDIRECT = "false"
+CANONICAL_REDIRECT = "true"
