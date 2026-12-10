@@ -10,8 +10,6 @@ Deploy:
   cd ai-service && modal deploy modal_app.py
 """
 
-from __future__ import annotations
-
 from typing import Any, Dict, List
 
 import modal
