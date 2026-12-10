@@ -25,6 +25,26 @@ export interface AdminMeResponse {
   capabilities: AdminCapabilities;
 }
 
+export interface AdminAlbumSource {
+  id: number;
+  album_id: number;
+  source_label: string;
+  drive_folder_id: string;
+  drive_url: string;
+  status: 'queued' | 'indexing' | 'done' | 'error';
+  total_photos: number;
+  processed_photos: number;
+  indexed_photos: number;
+  indexed_faces: number;
+  no_face_photos: number;
+  error_count: number;
+  error_message: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
 export interface AdminAlbum {
   id: number;
   album_name: string;
@@ -43,4 +63,5 @@ export interface AdminAlbum {
   updated_at: string;
   completed_at: string | null;
   pinecone_faces: number;
+  sources: AdminAlbumSource[];
 }

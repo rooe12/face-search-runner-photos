@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Database,
   ExternalLink,
   FolderPlus,
@@ -10,9 +12,11 @@ import {
   Images,
   KeyRound,
   LayoutDashboard,
+  Link2,
   Loader2,
   Lock,
   LogOut,
+  Plus,
   RefreshCw,
   ScanFace,
   Search,
@@ -27,6 +31,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
 import {
   AdminAlbum,
+  AdminAlbumSource,
   AdminCapabilities,
   AdminMeResponse,
   AdminRole,
@@ -35,6 +40,7 @@ import {
 
 type AdminTab = 'overview' | 'albums' | 'users' | 'password';
 type AlbumStatusFilter = 'all' | 'active' | 'done' | 'error';
+type AddMode = 'new' | 'existing';
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -52,8 +58,23 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-function StatusBadge({ album }: { album: AdminAlbum }) {
-  if (album.status === 'done') {
+function countValidDriveLinks(raw: string): number {
+  const tokens = raw
+    .split(/[\r\n,;\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  for (const t of tokens) {
+    const m1 = t.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+    const m2 = t.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    const id = m1?.[1] || m2?.[1] || (/^[a-zA-Z0-9_-]{15,80}$/.test(t) ? t : null);
+    if (id) seen.add(id);
+  }
+  return seen.size;
+}
+
+function StatusBadge({ status }: { status: 'queued' | 'indexing' | 'done' | 'error' }) {
+  if (status === 'done') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0D9459]">
         <CheckCircle2 className="h-3 w-3" />
@@ -61,11 +82,11 @@ function StatusBadge({ album }: { album: AdminAlbum }) {
       </span>
     );
   }
-  if (album.status === 'indexing' || album.status === 'queued') {
+  if (status === 'indexing' || status === 'queued') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-bold text-[#CC3D16]">
         <Loader2 className="h-3 w-3 animate-spin" />
-        {album.status === 'queued' ? 'Đang chờ' : 'Đang quét'}
+        {status === 'queued' ? 'Đang chờ' : 'Đang quét'}
       </span>
     );
   }
@@ -79,6 +100,8 @@ function StatusBadge({ album }: { album: AdminAlbum }) {
 
 export function AdminPage() {
   const toast = useToast();
+  const formSectionRef = useRef<HTMLElement>(null);
+
   const [loading, setLoading] = useState(true);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [user, setUser] = useState<AdminUser | null>(null);
@@ -96,15 +119,20 @@ export function AdminPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Albums state + filters
+  // Albums & Multi-Drive Sources state
   const [albums, setAlbums] = useState<AdminAlbum[]>([]);
   const [albumsLoading, setAlbumsLoading] = useState(false);
   const [albumQuery, setAlbumQuery] = useState('');
   const [albumStatusFilter, setAlbumStatusFilter] = useState<AlbumStatusFilter>('all');
-  const [driveUrl, setDriveUrl] = useState('');
+  const [expandedAlbumIds, setExpandedAlbumIds] = useState<Set<number>>(() => new Set());
+
+  const [addMode, setAddMode] = useState<AddMode>('new');
+  const [targetAlbumId, setTargetAlbumId] = useState<string>('');
+  const [driveUrlsInput, setDriveUrlsInput] = useState('');
   const [albumName, setAlbumName] = useState('');
+  const [sourceLabel, setSourceLabel] = useState('');
   const [albumSubmitting, setAlbumSubmitting] = useState(false);
-  const [busyAlbumId, setBusyAlbumId] = useState<number | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Users state (super_admin) + search
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -120,6 +148,11 @@ export function AdminPage() {
   const [nextPwd, setNextPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [pwdSubmitting, setPwdSubmitting] = useState(false);
+
+  const detectedLinksCount = useMemo(
+    () => countValidDriveLinks(driveUrlsInput),
+    [driveUrlsInput]
+  );
 
   const loadSession = useCallback(async () => {
     setLoading(true);
@@ -143,7 +176,7 @@ export function AdminPage() {
         setAlbums(data.albums || []);
       } catch (err) {
         if (!silent) {
-          toast.error(err instanceof Error ? err.message : 'Không tải được danh sách album.');
+          toast.error(err instanceof Error ? err.message : 'Không tải được danh sách giải chạy.');
         }
       } finally {
         if (!silent) setAlbumsLoading(false);
@@ -173,8 +206,13 @@ export function AdminPage() {
     }
   }, [user, loadAlbums, loadUsers]);
 
-  // Tự động cập nhật tiến trình mỗi 4 giây khi có album đang quét
-  const hasActiveJob = albums.some((a) => a.status === 'queued' || a.status === 'indexing');
+  // Tự động cập nhật tiến trình mỗi 4 giây khi có giải hoặc nguồn Drive đang quét
+  const hasActiveJob = albums.some(
+    (a) =>
+      a.status === 'queued' ||
+      a.status === 'indexing' ||
+      (a.sources || []).some((s) => s.status === 'queued' || s.status === 'indexing')
+  );
   useEffect(() => {
     if (!user || !hasActiveJob) return;
     const id = window.setInterval(() => {
@@ -182,6 +220,26 @@ export function AdminPage() {
     }, 4000);
     return () => window.clearInterval(id);
   }, [user, hasActiveJob, loadAlbums]);
+
+  const toggleExpand = (albumId: number) => {
+    setExpandedAlbumIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(albumId)) next.delete(albumId);
+      else next.add(albumId);
+      return next;
+    });
+  };
+
+  const handleOpenAddLinksForAlbum = (alb: AdminAlbum) => {
+    setActiveTab('albums');
+    setAddMode('existing');
+    setTargetAlbumId(String(alb.id));
+    setExpandedAlbumIds((prev) => new Set(prev).add(alb.id));
+    window.setTimeout(() => {
+      formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    toast.info(`Đã chọn thêm link Drive vào giải "${alb.album_name}".`);
+  };
 
   const handleBootstrapOrLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,63 +280,112 @@ export function AdminPage() {
 
   const handleStartIndexing = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (addMode === 'existing' && !targetAlbumId) {
+      toast.error('Vui lòng chọn giải chạy muốn thêm link Google Drive.');
+      return;
+    }
+
     setAlbumSubmitting(true);
     try {
-      const res = await apiFetch<{ ok: boolean; album: AdminAlbum; skipped_existing: number }>(
-        '/api/admin/albums',
-        {
-          method: 'POST',
-          body: JSON.stringify({ drive_url: driveUrl, album_name: albumName }),
-        }
-      );
-      setDriveUrl('');
+      const payload: Record<string, unknown> = {
+        drive_urls: driveUrlsInput,
+      };
+      if (addMode === 'existing') {
+        payload.album_id = Number(targetAlbumId);
+      } else if (albumName.trim()) {
+        payload.album_name = albumName.trim();
+      }
+      if (detectedLinksCount === 1 && sourceLabel.trim()) {
+        payload.source_label = sourceLabel.trim();
+      }
+
+      const res = await apiFetch<{
+        ok: boolean;
+        album: AdminAlbum;
+        triggered_sources: number;
+        skipped_busy: number;
+      }>('/api/admin/albums', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      setDriveUrlsInput('');
       setAlbumName('');
+      setSourceLabel('');
+      setExpandedAlbumIds((prev) => new Set(prev).add(res.album.id));
       toast.success(
-        `Đã đưa "${res.album.album_name}" vào hàng đợi quét trên Modal${
-          res.skipped_existing > 0 ? ` (bỏ qua ${res.skipped_existing} ảnh đã có)` : ''
-        }.`
+        `Đã kích hoạt quét ${res.triggered_sources} link Drive cho giải "${res.album.album_name}"!`
       );
       await loadAlbums(true);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Không thể kích hoạt quét album.');
+      toast.error(err instanceof Error ? err.message : 'Không thể kích hoạt quét link Drive.');
     } finally {
       setAlbumSubmitting(false);
     }
   };
 
-  const handleResyncAlbum = async (album: AdminAlbum) => {
-    setBusyAlbumId(album.id);
+  const handleResyncAlbum = async (album: AdminAlbum, source?: AdminAlbumSource) => {
+    const key = source ? `src-${source.id}` : `alb-${album.id}`;
+    setBusyKey(key);
     try {
-      const res = await apiFetch<{ ok: boolean; skipped_existing: number }>(
+      const res = await apiFetch<{ ok: boolean; triggered_sources: number }>(
         `/api/admin/albums/${album.id}`,
-        { method: 'POST' }
+        {
+          method: 'POST',
+          body: JSON.stringify(source ? { source_id: source.id } : {}),
+        }
       );
       toast.success(
-        `Đang quét bổ sung cho "${album.album_name}" (giữ nguyên ${res.skipped_existing} ảnh đã quét).`
+        source
+          ? `Đang quét bổ sung nguồn "${source.source_label || source.drive_folder_id}"!`
+          : `Đang quét bổ sung ${res.triggered_sources} nguồn Drive của giải "${album.album_name}"!`
       );
       await loadAlbums(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể quét bổ sung.');
     } finally {
-      setBusyAlbumId(null);
+      setBusyKey(null);
     }
   };
 
   const handleDeleteAlbum = async (album: AdminAlbum) => {
     const confirmed = window.confirm(
-      `Xóa toàn bộ album "${album.album_name}" khỏi Pinecone và trang tìm ảnh?\n(Ảnh gốc trên Google Drive sẽ KHÔNG bị ảnh hưởng.)`
+      `Xóa TOÀN BỘ giải "${album.album_name}" (${album.sources.length} nguồn Drive) khỏi Pinecone và trang tìm ảnh?\n(Ảnh gốc trên Google Drive sẽ KHÔNG bị ảnh hưởng.)`
     );
     if (!confirmed) return;
 
-    setBusyAlbumId(album.id);
+    setBusyKey(`alb-${album.id}`);
     try {
       await apiFetch(`/api/admin/albums/${album.id}`, { method: 'DELETE' });
-      toast.success(`Đã xóa album "${album.album_name}" khỏi hệ thống.`);
+      toast.success(`Đã xóa toàn bộ giải "${album.album_name}".`);
       await loadAlbums(true);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Xóa album thất bại.');
+      toast.error(err instanceof Error ? err.message : 'Xóa giải chạy thất bại.');
     } finally {
-      setBusyAlbumId(null);
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteSource = async (album: AdminAlbum, source: AdminAlbumSource) => {
+    const confirmed = window.confirm(
+      `Xóa riêng nguồn Drive "${source.source_label || source.drive_folder_id}" khỏi giải "${album.album_name}"?\n(Hệ thống sẽ gỡ đúng các khuôn mặt thuộc link này trên Pinecone, giữ nguyên các link khác.)`
+    );
+    if (!confirmed) return;
+
+    setBusyKey(`src-${source.id}`);
+    try {
+      const res = await apiFetch<{ ok: boolean; deleted_vectors: number }>(
+        `/api/admin/albums/${album.id}?source_id=${source.id}`,
+        { method: 'DELETE' }
+      );
+      toast.success(
+        `Đã gỡ nguồn Drive "${source.source_label}" (xóa ${res.deleted_vectors} vector khuôn mặt).`
+      );
+      await loadAlbums(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Xóa nguồn Drive thất bại.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -378,7 +485,6 @@ export function AdminPage() {
     }
   };
 
-  // Filtered albums & users
   const filteredAlbums = useMemo(() => {
     const q = albumQuery.trim().toLowerCase();
     return albums.filter((a) => {
@@ -391,7 +497,11 @@ export function AdminPage() {
       return (
         a.album_name.toLowerCase().includes(q) ||
         a.created_by.toLowerCase().includes(q) ||
-        a.drive_folder_id.toLowerCase().includes(q)
+        (a.sources || []).some(
+          (s) =>
+            s.source_label.toLowerCase().includes(q) ||
+            s.drive_folder_id.toLowerCase().includes(q)
+        )
       );
     });
   }, [albums, albumQuery, albumStatusFilter]);
@@ -406,10 +516,11 @@ export function AdminPage() {
   }, [users, userQuery]);
 
   const kpis = useMemo(() => {
+    const totalSources = albums.reduce((s, a) => s + (a.sources?.length || 0), 0);
     const totalPhotos = albums.reduce((s, a) => s + (a.total_photos || a.indexed_photos || 0), 0);
     const totalFaces = albums.reduce((s, a) => s + Math.max(a.pinecone_faces, a.indexed_faces), 0);
     const activeJobs = albums.filter((a) => a.status === 'queued' || a.status === 'indexing').length;
-    return { totalPhotos, totalFaces, activeJobs };
+    return { totalSources, totalPhotos, totalFaces, activeJobs };
   }, [albums]);
 
   if (loading) {
@@ -557,7 +668,114 @@ export function AdminPage() {
     { key: 'password', label: 'Mật khẩu', short: 'Mật khẩu', icon: KeyRound },
   ];
 
-  // Nội dung chính chia sẻ giữa Desktop & Mobile
+  // Danh sách các nguồn Drive con khi mở rộng 1 giải chạy (dùng chung Desktop + Mobile)
+  const renderSourcesList = (alb: AdminAlbum) => {
+    const sources = alb.sources || [];
+    if (sources.length === 0) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D8D5CC] bg-[#FAF9F6] px-3.5 py-3 text-xs text-[#5A6270]">
+          <span>Giải chạy này được đồng bộ từ Pinecone và chưa gắn link Google Drive nào.</span>
+          <button
+            type="button"
+            onClick={() => handleOpenAddLinksForAlbum(alb)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#E94E24] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#CC3D16]"
+          >
+            <Plus className="h-3 w-3" />
+            Gắn link Drive ngay
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        {sources.map((src) => {
+          const spct =
+            src.total_photos > 0
+              ? Math.min(100, Math.round((src.processed_photos / src.total_photos) * 100))
+              : 0;
+          const isSrcBusy = busyKey === `src-${src.id}`;
+
+          return (
+            <div
+              key={src.id}
+              className="flex flex-col gap-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                  <span className="truncate text-xs font-extrabold text-[#111418]">
+                    {src.source_label || src.drive_folder_id}
+                  </span>
+                  <StatusBadge status={src.status} />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                  <span>{src.indexed_faces.toLocaleString('vi-VN')} mặt</span>
+                  {src.total_photos > 0 && (
+                    <span>
+                      {src.processed_photos}/{src.total_photos} ảnh ({spct}%)
+                    </span>
+                  )}
+                  <span>bởi @{src.created_by}</span>
+                </div>
+
+                {(src.status === 'indexing' || src.status === 'queued') && (
+                  <div className="mt-1 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#E8E6DF]">
+                    <div
+                      className="h-full rounded-full bg-[#E94E24] transition-all"
+                      style={{ width: `${Math.max(8, spct)}%` }}
+                    />
+                  </div>
+                )}
+
+                {src.status === 'error' && src.error_message && (
+                  <p className="text-[11px] text-red-700">{src.error_message}</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={src.drive_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
+                >
+                  <ExternalLink className="h-3 w-3 text-[#5A6270]" />
+                  Drive
+                </a>
+
+                {src.status !== 'indexing' && src.status !== 'queued' && (
+                  <button
+                    type="button"
+                    disabled={isSrcBusy}
+                    onClick={() => handleResyncAlbum(alb, src)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#CC3D16] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${isSrcBusy ? 'animate-spin' : ''}`} />
+                    Quét lại
+                  </button>
+                )}
+
+                {user.role === 'super_admin' && (
+                  <button
+                    type="button"
+                    disabled={isSrcBusy}
+                    onClick={() => handleDeleteSource(alb, src)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Xóa nguồn
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderMainContent = () => (
     <div className="space-y-5">
       {!capabilities.driveApiKeyReady && (
@@ -579,18 +797,21 @@ export function AdminPage() {
           <div>
             <h1 className="text-xl font-extrabold text-[#111418]">Tổng quan hệ thống RunROOE</h1>
             <p className="text-xs text-[#5A6270]">
-              Theo dõi nhanh kho ảnh chạy bộ, tiến độ quét và kết nối hạ tầng.
+              Theo dõi kho ảnh chạy bộ, các nguồn Google Drive và trạng thái hạ tầng.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
               <div className="flex items-center justify-between text-[#5A6270]">
-                <span className="text-[11px] font-bold uppercase">Giải chạy</span>
+                <span className="text-[11px] font-bold uppercase">Giải / Nguồn Drive</span>
                 <Trophy className="h-4 w-4 text-[#E94E24]" />
               </div>
               <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111418]">
-                {albums.length}
+                {albums.length}{' '}
+                <span className="text-sm font-semibold text-[#5A6270]">
+                  / {kpis.totalSources} link
+                </span>
               </p>
               <p className="mt-0.5 text-[11px] text-[#5A6270]">
                 {kpis.activeJobs > 0 ? `${kpis.activeJobs} đang quét` : 'Đều sẵn sàng'}
@@ -676,10 +897,11 @@ export function AdminPage() {
                       <div className="min-w-0">
                         <p className="truncate font-bold text-[#111418]">{a.album_name}</p>
                         <p className="text-[11px] tabular-nums text-[#5A6270]">
+                          {a.sources?.length || 0} nguồn Drive •{' '}
                           {Math.max(a.pinecone_faces, a.indexed_faces).toLocaleString('vi-VN')} mặt
                         </p>
                       </div>
-                      <StatusBadge album={a} />
+                      <StatusBadge status={a.status} />
                     </div>
                   ))}
                 </div>
@@ -689,59 +911,149 @@ export function AdminPage() {
         </div>
       )}
 
-      {/* ================= TAB: ALBUM & LINK GOOGLE DRIVE ================= */}
+      {/* ================= TAB: ALBUM & NHIỀU LINK GOOGLE DRIVE ================= */}
       {activeTab === 'albums' && (
         <div className="space-y-5">
-          {/* Form dán link Google Drive */}
-          <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5">
-            <h1 className="text-base font-extrabold text-[#111418] sm:text-lg">
-              Thêm giải chạy mới từ Google Drive
-            </h1>
-            <p className="mt-1 text-xs text-[#5A6270]">
-              Dán link thư mục Google Drive công khai (&ldquo;Bất kỳ ai có đường liên kết đều có thể
-              xem&rdquo;). Modal sẽ tự động quét song song và đẩy thẳng lên RunROOE.
-            </p>
+          {/* Form nạp 1 hoặc nhiều link Drive (tạo giải mới hoặc ghép vào giải có sẵn) */}
+          <section
+            ref={formSectionRef}
+            className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h1 className="text-base font-extrabold text-[#111418] sm:text-lg">
+                  Nạp Link Google Drive vào Giải chạy
+                </h1>
+                <p className="mt-0.5 text-xs text-[#5A6270]">
+                  Hỗ trợ dán <strong>1 hoặc nhiều link Drive (mỗi dòng 1 link)</strong> cho cùng 1
+                  giải chạy — VĐV tìm 1 lần ra ảnh của mọi nhiếp ảnh gia.
+                </p>
+              </div>
 
-            <form onSubmit={handleStartIndexing} className="mt-4 grid gap-3 sm:grid-cols-12">
-              <div className="sm:col-span-6">
-                <label className="mb-1 block text-xs font-bold text-[#111418]">
-                  Link thư mục Google Drive *
-                </label>
-                <input
-                  type="text"
+              <div className="inline-flex rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setAddMode('new')}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
+                    addMode === 'new'
+                      ? 'bg-[#111418] text-white'
+                      : 'text-[#5A6270] hover:text-[#111418]'
+                  }`}
+                >
+                  Tạo giải mới
+                </button>
+                <button
+                  type="button"
+                  disabled={albums.length === 0}
+                  onClick={() => {
+                    setAddMode('existing');
+                    if (!targetAlbumId && albums[0]) setTargetAlbumId(String(albums[0].id));
+                  }}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 transition disabled:opacity-40 ${
+                    addMode === 'existing'
+                      ? 'bg-[#E94E24] text-white'
+                      : 'text-[#5A6270] hover:text-[#111418]'
+                  }`}
+                >
+                  Thêm vào giải đã có
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleStartIndexing} className="mt-4 space-y-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {addMode === 'new' ? (
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#111418]">
+                      Tên giải chạy (để trống = tự lấy tên thư mục Drive đầu tiên)
+                    </label>
+                    <input
+                      type="text"
+                      value={albumName}
+                      onChange={(e) => setAlbumName(e.target.value)}
+                      placeholder="VD: VnExpress Marathon 2026"
+                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-[#111418]">
+                      Chọn giải chạy muốn gộp thêm link *
+                    </label>
+                    <select
+                      required
+                      value={targetAlbumId}
+                      onChange={(e) => setTargetAlbumId(e.target.value)}
+                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-[#111418] focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">-- Chọn giải chạy --</option>
+                      {albums.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.album_name} ({a.sources?.length || 0} nguồn Drive)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#111418]">
+                    Tên nguồn / Nhiếp ảnh gia (tùy chọn khi dán 1 link)
+                  </label>
+                  <input
+                    type="text"
+                    disabled={detectedLinksCount > 1}
+                    value={sourceLabel}
+                    onChange={(e) => setSourceLabel(e.target.value)}
+                    placeholder={
+                      detectedLinksCount > 1
+                        ? 'Tự lấy tên từng thư mục Drive khi dán nhiều link'
+                        : 'VD: Trạm KM10 — NAG Tiến (để trống = tự lấy tên Drive)'
+                    }
+                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none disabled:opacity-55"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-bold text-[#111418]">
+                    Danh sách Link thư mục Google Drive * (mỗi dòng 1 link, tối đa 15 link/lần)
+                  </label>
+                  {detectedLinksCount > 0 && (
+                    <span className="rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0D9459]">
+                      Phát hiện {detectedLinksCount} link hợp lệ
+                    </span>
+                  )}
+                </div>
+                <textarea
                   required
-                  value={driveUrl}
-                  onChange={(e) => setDriveUrl(e.target.value)}
-                  placeholder="https://drive.google.com/drive/folders/..."
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  rows={3}
+                  value={driveUrlsInput}
+                  onChange={(e) => setDriveUrlsInput(e.target.value)}
+                  placeholder={
+                    'https://drive.google.com/drive/folders/1AbCdEf...\nhttps://drive.google.com/drive/folders/2XyZaBc...'
+                  }
+                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-xs leading-relaxed focus:border-[#E94E24] focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <div className="sm:col-span-4">
-                <label className="mb-1 block text-xs font-bold text-[#111418]">
-                  Tên giải chạy (để trống = tự lấy tên Drive)
-                </label>
-                <input
-                  type="text"
-                  value={albumName}
-                  onChange={(e) => setAlbumName(e.target.value)}
-                  placeholder="VD: VnExpress Marathon 2026"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-end sm:col-span-2">
+              <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={albumSubmitting}
-                  className="flex h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#E94E24] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#CC3D16] disabled:opacity-60"
+                  disabled={albumSubmitting || detectedLinksCount === 0}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#CC3D16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
                 >
                   {albumSubmitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <FolderPlus className="h-4 w-4" />
                   )}
-                  <span>Quét ngay</span>
+                  <span>
+                    {detectedLinksCount > 1
+                      ? `Quét song song ${detectedLinksCount} link Drive`
+                      : 'Bắt đầu quét ngay'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -755,7 +1067,7 @@ export function AdminPage() {
                 type="text"
                 value={albumQuery}
                 onChange={(e) => setAlbumQuery(e.target.value)}
-                placeholder="Tìm tên giải chạy, người tạo..."
+                placeholder="Tìm tên giải chạy, tên nguồn Drive..."
                 className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
               />
             </div>
@@ -797,19 +1109,18 @@ export function AdminPage() {
 
           {filteredAlbums.length === 0 ? (
             <div className="rounded-2xl border border-[#E8E6DF] bg-white p-10 text-center text-sm text-[#5A6270]">
-              Không tìm thấy album phù hợp bộ lọc hiện tại.
+              Không tìm thấy giải chạy phù hợp bộ lọc hiện tại.
             </div>
           ) : (
             <>
-              {/* DESKTOP: Bảng dữ liệu (Data Table) */}
+              {/* DESKTOP: Bảng dữ liệu mở rộng được từng nguồn Drive con */}
               <div className="hidden overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)] lg:block">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
                     <tr>
-                      <th className="px-4 py-3">Giải chạy / Album</th>
+                      <th className="px-4 py-3">Giải chạy / Nguồn Drive</th>
                       <th className="px-4 py-3">Trạng thái &amp; Tiến độ</th>
-                      <th className="px-4 py-3">Số liệu</th>
-                      <th className="px-4 py-3">Người tạo</th>
+                      <th className="px-4 py-3">Tổng số liệu</th>
                       <th className="px-4 py-3 text-right">Thao tác</th>
                     </tr>
                   </thead>
@@ -820,96 +1131,127 @@ export function AdminPage() {
                           ? Math.min(100, Math.round((alb.processed_photos / alb.total_photos) * 100))
                           : 0;
                       const faces = Math.max(alb.pinecone_faces, alb.indexed_faces);
-                      const isBusy = busyAlbumId === alb.id;
+                      const isBusy = busyKey === `alb-${alb.id}`;
+                      const isExpanded = expandedAlbumIds.has(alb.id);
+                      const sourceCount = alb.sources?.length || 0;
 
                       return (
-                        <tr key={alb.id} className="hover:bg-[#FAF9F6]/70">
-                          <td className="px-4 py-3.5">
-                            <p className="font-extrabold text-[#111418]">{alb.album_name}</p>
-                            {alb.error_message && alb.status === 'error' && (
-                              <p className="mt-1 max-w-xs truncate text-[11px] text-red-600" title={alb.error_message}>
-                                {alb.error_message}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <div className="space-y-1.5">
-                              <StatusBadge album={alb} />
-                              {(alb.status === 'indexing' || alb.status === 'queued') && (
-                                <div className="w-36">
-                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
-                                    <div
-                                      className="h-full rounded-full bg-[#E94E24] transition-all"
-                                      style={{ width: `${Math.max(8, pct)}%` }}
-                                    />
-                                  </div>
-                                  {alb.total_photos > 0 && (
-                                    <p className="mt-0.5 text-[10px] tabular-nums text-[#5A6270]">
-                                      {alb.processed_photos}/{alb.total_photos} ảnh ({pct}%)
-                                    </p>
+                        <Fragment key={alb.id}>
+                          <tr className="hover:bg-[#FAF9F6]/70">
+                            <td className="px-4 py-3.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleExpand(alb.id)}
+                                className="flex cursor-pointer items-center gap-2 text-left"
+                              >
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E8E6DF] bg-[#FAF9F6] text-[#5A6270]">
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <ChevronRight className="h-3.5 w-3.5" />
                                   )}
+                                </span>
+                                <div>
+                                  <p className="font-extrabold text-[#111418]">{alb.album_name}</p>
+                                  <p className="mt-0.5 text-[11px] text-[#5A6270]">
+                                    <span className="font-semibold text-[#E94E24]">
+                                      {sourceCount} nguồn Drive
+                                    </span>{' '}
+                                    • tạo bởi @{alb.created_by}
+                                  </p>
                                 </div>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 tabular-nums">
-                            <p className="font-bold text-[#111418]">
-                              {faces.toLocaleString('vi-VN')} mặt
-                            </p>
-                            {alb.total_photos > 0 && (
-                              <p className="text-[11px] text-[#5A6270]">
-                                {alb.total_photos.toLocaleString('vi-VN')} ảnh
+                              </button>
+                            </td>
+
+                            <td className="px-4 py-3.5">
+                              <div className="space-y-1.5">
+                                <StatusBadge status={alb.status} />
+                                {(alb.status === 'indexing' || alb.status === 'queued') && (
+                                  <div className="w-36">
+                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+                                      <div
+                                        className="h-full rounded-full bg-[#E94E24] transition-all"
+                                        style={{ width: `${Math.max(8, pct)}%` }}
+                                      />
+                                    </div>
+                                    {alb.total_photos > 0 && (
+                                      <p className="mt-0.5 text-[10px] tabular-nums text-[#5A6270]">
+                                        {alb.processed_photos}/{alb.total_photos} ảnh ({pct}%)
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-3.5 tabular-nums">
+                              <p className="font-bold text-[#111418]">
+                                {faces.toLocaleString('vi-VN')} mặt
                               </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-[#5A6270]">{alb.created_by}</td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {alb.drive_url && (
-                                <a
-                                  href={alb.drive_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
-                                >
-                                  <ExternalLink className="h-3 w-3 text-[#5A6270]" />
-                                  Drive
-                                </a>
+                              {alb.total_photos > 0 && (
+                                <p className="text-[11px] text-[#5A6270]">
+                                  {alb.total_photos.toLocaleString('vi-VN')} ảnh
+                                </p>
                               )}
-                              {alb.drive_folder_id &&
-                                alb.status !== 'indexing' &&
-                                alb.status !== 'queued' && (
+                            </td>
+
+                            <td className="px-4 py-3.5 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenAddLinksForAlbum(alb)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  Thêm link
+                                </button>
+
+                                {sourceCount > 0 &&
+                                  alb.status !== 'indexing' &&
+                                  alb.status !== 'queued' && (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleResyncAlbum(alb)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-50"
+                                    >
+                                      <RefreshCw
+                                        className={`h-3 w-3 ${isBusy ? 'animate-spin' : ''}`}
+                                      />
+                                      Quét cả giải
+                                    </button>
+                                  )}
+
+                                {user.role === 'super_admin' && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
-                                    onClick={() => handleResyncAlbum(alb)}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#CC3D16] disabled:opacity-50"
+                                    onClick={() => handleDeleteAlbum(alb)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                                   >
-                                    <RefreshCw className={`h-3 w-3 ${isBusy ? 'animate-spin' : ''}`} />
-                                    Bổ sung
+                                    <Trash2 className="h-3 w-3" />
+                                    Xóa giải
                                   </button>
                                 )}
-                              {user.role === 'super_admin' && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleDeleteAlbum(alb)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  Xóa
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="bg-[#FDFCFA]">
+                              <td colSpan={4} className="px-5 py-3.5">
+                                {renderSourcesList(alb)}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
 
-              {/* MOBILE: Danh sách dạng Card gọn */}
+              {/* MOBILE: Card mở rộng được từng nguồn Drive con */}
               <div className="space-y-3 lg:hidden">
                 {filteredAlbums.map((alb) => {
                   const pct =
@@ -917,7 +1259,9 @@ export function AdminPage() {
                       ? Math.min(100, Math.round((alb.processed_photos / alb.total_photos) * 100))
                       : 0;
                   const faces = Math.max(alb.pinecone_faces, alb.indexed_faces);
-                  const isBusy = busyAlbumId === alb.id;
+                  const isBusy = busyKey === `alb-${alb.id}`;
+                  const isExpanded = expandedAlbumIds.has(alb.id);
+                  const sourceCount = alb.sources?.length || 0;
 
                   return (
                     <div
@@ -925,19 +1269,32 @@ export function AdminPage() {
                       className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.04)]"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h3 className="truncate text-sm font-extrabold text-[#111418]">
-                            {alb.album_name}
-                          </h3>
-                          <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
-                            <strong className="text-[#111418]">
-                              {faces.toLocaleString('vi-VN')}
-                            </strong>{' '}
-                            khuôn mặt
-                            {alb.total_photos > 0 ? ` • ${alb.processed_photos}/${alb.total_photos} ảnh` : ''}
-                          </p>
-                        </div>
-                        <StatusBadge album={alb} />
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(alb.id)}
+                          className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#E8E6DF] bg-[#FAF9F6] text-[#5A6270]">
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-extrabold text-[#111418]">
+                              {alb.album_name}
+                            </h3>
+                            <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
+                              <strong className="text-[#E94E24]">{sourceCount} link Drive</strong> •{' '}
+                              <strong className="text-[#111418]">
+                                {faces.toLocaleString('vi-VN')}
+                              </strong>{' '}
+                              mặt
+                            </p>
+                          </div>
+                        </button>
+                        <StatusBadge status={alb.status} />
                       </div>
 
                       {(alb.status === 'indexing' || alb.status === 'queued') && (
@@ -949,25 +1306,17 @@ export function AdminPage() {
                         </div>
                       )}
 
-                      {alb.status === 'error' && alb.error_message && (
-                        <p className="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
-                          {alb.error_message}
-                        </p>
-                      )}
-
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
-                        {alb.drive_url && (
-                          <a
-                            href={alb.drive_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] py-2 text-xs font-bold text-[#111418]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 text-[#5A6270]" />
-                            Drive
-                          </a>
-                        )}
-                        {alb.drive_folder_id &&
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAddLinksForAlbum(alb)}
+                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] py-2 text-xs font-bold text-[#CC3D16]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Thêm link
+                        </button>
+
+                        {sourceCount > 0 &&
                           alb.status !== 'indexing' &&
                           alb.status !== 'queued' && (
                             <button
@@ -976,10 +1325,13 @@ export function AdminPage() {
                               onClick={() => handleResyncAlbum(alb)}
                               className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-white py-2 text-xs font-bold text-[#111418]"
                             >
-                              <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
-                              Bổ sung
+                              <RefreshCw
+                                className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`}
+                              />
+                              Quét lại
                             </button>
                           )}
+
                         {user.role === 'super_admin' && (
                           <button
                             type="button"
@@ -992,6 +1344,12 @@ export function AdminPage() {
                           </button>
                         )}
                       </div>
+
+                      {isExpanded && (
+                        <div className="mt-3 border-t border-[#E8E6DF] pt-3">
+                          {renderSourcesList(alb)}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1077,7 +1435,6 @@ export function AdminPage() {
             />
           </div>
 
-          {/* DESKTOP Table */}
           <div className="hidden overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white lg:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-extrabold uppercase text-[#5A6270]">
@@ -1166,7 +1523,6 @@ export function AdminPage() {
             </table>
           </div>
 
-          {/* MOBILE Cards */}
           <div className="space-y-3 lg:hidden">
             {filteredUsers.map((u) => {
               const isSelf = u.id === user.id;
@@ -1286,7 +1642,7 @@ export function AdminPage() {
 
   return (
     <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">
-      {/* ================= DESKTOP ADMIN SHELL (Fixed Left Sidebar) ================= */}
+      {/* ================= DESKTOP ADMIN SHELL ================= */}
       <div className="hidden lg:flex lg:min-h-dvh">
         <aside className="sticky top-0 flex h-dvh w-[260px] shrink-0 flex-col border-r border-[#E8E6DF] bg-white">
           <div className="flex h-16 items-center border-b border-[#E8E6DF] px-5">
@@ -1357,7 +1713,7 @@ export function AdminPage() {
         <main className="min-w-0 flex-1 px-7 py-6">{renderMainContent()}</main>
       </div>
 
-      {/* ================= MOBILE ADMIN SHELL (Top Bar + Cards + Bottom Nav) ================= */}
+      {/* ================= MOBILE ADMIN SHELL ================= */}
       <div className="flex min-h-dvh flex-col lg:hidden">
         <header className="sticky top-0 z-30 border-b border-[#E8E6DF] bg-[#F8F7F4]/92 backdrop-blur-md">
           <div className="flex h-14 items-center justify-between px-4">
@@ -1381,9 +1737,7 @@ export function AdminPage() {
           aria-label="Điều hướng quản trị"
           className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E6DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
         >
-          <div
-            className={`grid h-16 ${navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}
-          >
+          <div className={`grid h-16 ${navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.key;

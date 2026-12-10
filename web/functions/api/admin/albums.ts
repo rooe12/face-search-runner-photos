@@ -5,12 +5,37 @@ import {
   normalizeBaseUrl,
   resolveCallbackOrigin,
 } from '../../types';
-import { extractDriveFolderId } from '../../lib/db';
+import {
+  extractMultipleDriveFolderIds,
+  recomputeAlbumAggregate,
+} from '../../lib/db';
 import { getWebhookSecret, requireAdmin } from '../../lib/auth';
+
+const MAX_LINKS_PER_SUBMIT = 15;
 
 interface AlbumRow {
   id: number;
   album_name: string;
+  drive_folder_id: string;
+  drive_url: string;
+  status: 'queued' | 'indexing' | 'done' | 'error';
+  total_photos: number;
+  processed_photos: number;
+  indexed_photos: number;
+  indexed_faces: number;
+  no_face_photos: number;
+  error_count: number;
+  error_message: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+interface AlbumSourceRow {
+  id: number;
+  album_id: number;
+  source_label: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -65,15 +90,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
 
-  const [dbResult, pineconeNamespaces] = await Promise.all([
+  const [dbAlbums, dbSources, pineconeNamespaces] = await Promise.all([
     env.ADMIN_DB!.prepare('SELECT * FROM albums ORDER BY id DESC').all<AlbumRow>(),
+    env.ADMIN_DB!.prepare('SELECT * FROM album_sources ORDER BY id ASC').all<AlbumSourceRow>(),
     fetchPineconeNamespaces(env),
   ]);
 
-  const rows = dbResult.results || [];
+  const rows = dbAlbums.results || [];
+  const allSources = dbSources.results || [];
   const knownNames = new Set(rows.map((r) => r.album_name));
 
-  // Đồng bộ tự động các namespace đã tồn tại trên Pinecone (VD: album đã quét trước khi có D1)
+  // Đồng bộ tự động các namespace đã tồn tại trên Pinecone
   const missingNamespaces = Object.entries(pineconeNamespaces).filter(
     ([name]) => !knownNames.has(name)
   );
@@ -92,14 +119,21 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         rows.unshift(inserted);
       }
     } catch {
-      // Bỏ qua nếu race condition
+      // Bỏ qua nếu trùng
     }
   }
 
-  // Gắn số vector thực tế hiện có trên Pinecone vào mỗi album
+  const sourcesByAlbum = new Map<number, AlbumSourceRow[]>();
+  for (const src of allSources) {
+    const list = sourcesByAlbum.get(src.album_id) || [];
+    list.push(src);
+    sourcesByAlbum.set(src.album_id, list);
+  }
+
   const enriched = rows.map((row) => ({
     ...row,
     pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
+    sources: sourcesByAlbum.get(row.id) || [],
   }));
 
   return jsonResponse({ albums: enriched });
@@ -129,125 +163,220 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return jsonResponse({ error: 'Thiếu cấu hình Pinecone trên Cloudflare Pages.' }, 500);
   }
 
-  let body: { drive_url?: string; album_name?: string };
+  let body: {
+    album_id?: number;
+    album_name?: string;
+    drive_url?: string;
+    drive_urls?: string | string[];
+    source_label?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
   }
 
-  const driveUrlRaw = (body.drive_url || '').trim();
-  const folderId = extractDriveFolderId(driveUrlRaw);
-  if (!folderId) {
+  const rawLinks = body.drive_urls ?? body.drive_url ?? '';
+  const folderIds = extractMultipleDriveFolderIds(rawLinks);
+
+  if (folderIds.length === 0) {
     return jsonResponse(
       {
         error:
-          'Link Google Drive không hợp lệ. Hãy dán link thư mục dạng https://drive.google.com/drive/folders/...',
+          'Không tìm thấy link thư mục Google Drive hợp lệ. Hãy dán link dạng https://drive.google.com/drive/folders/... (có thể dán nhiều dòng).',
       },
       400
     );
   }
 
-  const canonicalDriveUrl = `https://drive.google.com/drive/folders/${folderId}`;
+  if (folderIds.length > MAX_LINKS_PER_SUBMIT) {
+    return jsonResponse(
+      {
+        error: `Mỗi lần nạp tối đa ${MAX_LINKS_PER_SUBMIT} link Google Drive cùng lúc (bạn đang dán ${folderIds.length} link).`,
+      },
+      400
+    );
+  }
+
+  // 1. Tìm hoặc tạo Giải chạy (album) cha
+  let album: AlbumRow | null = null;
   const customAlbumName = (body.album_name || '').trim();
-  const initialAlbumName = customAlbumName || `Drive-${folderId.slice(0, 8)}`;
+  const customSourceLabel = (body.source_label || '').trim();
 
-  // Kiểm tra xem album đã tồn tại chưa (theo folder_id hoặc album_name)
-  let album = await env.ADMIN_DB!.prepare(
-    'SELECT * FROM albums WHERE drive_folder_id = ? OR album_name = ?'
-  )
-    .bind(folderId, initialAlbumName)
-    .first<AlbumRow>();
-
-  let skipFileIds: string[] = [];
-
-  if (album) {
-    if (album.status === 'indexing' || album.status === 'queued') {
-      return jsonResponse(
-        { error: `Album "${album.album_name}" đang trong quá trình quét, vui lòng chờ hoàn tất.` },
-        409
-      );
-    }
-
-    // Lấy danh sách file đã quét trước đó để quét bổ sung
-    const prevFiles = await env.ADMIN_DB!.prepare(
-      'SELECT drive_file_id FROM indexed_files WHERE album_id = ?'
-    )
-      .bind(album.id)
-      .all<{ drive_file_id: string }>();
-    skipFileIds = (prevFiles.results || []).map((r) => r.drive_file_id);
-
-    const updated = await env.ADMIN_DB!.prepare(
-      `UPDATE albums
-       SET status = 'queued',
-           drive_folder_id = ?,
-           drive_url = ?,
-           error_message = NULL,
-           updated_at = datetime('now')
-       WHERE id = ?
-       RETURNING *`
-    )
-      .bind(folderId, canonicalDriveUrl, album.id)
+  if (body.album_id && Number.isInteger(Number(body.album_id))) {
+    album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE id = ?')
+      .bind(Number(body.album_id))
       .first<AlbumRow>();
-    if (updated) album = updated;
-  } else {
+    if (!album) {
+      return jsonResponse({ error: 'Không tìm thấy giải chạy đã chọn.' }, 404);
+    }
+  } else if (customAlbumName) {
+    album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE album_name = ?')
+      .bind(customAlbumName)
+      .first<AlbumRow>();
+  } else if (folderIds.length === 1) {
+    // Nếu chỉ dán 1 link và không nhập tên giải, kiểm tra xem link đó đã thuộc giải nào chưa
+    const existingSrc = await env.ADMIN_DB!.prepare(
+      'SELECT album_id FROM album_sources WHERE drive_folder_id = ? LIMIT 1'
+    )
+      .bind(folderIds[0])
+      .first<{ album_id: number }>();
+    if (existingSrc) {
+      album = await env.ADMIN_DB!.prepare('SELECT * FROM albums WHERE id = ?')
+        .bind(existingSrc.album_id)
+        .first<AlbumRow>();
+    }
+  }
+
+  let autoResolveAlbumName = false;
+  if (!album) {
+    const initialName = customAlbumName || `Drive-${folderIds[0].slice(0, 8)}`;
+    autoResolveAlbumName = !customAlbumName;
     album = await env.ADMIN_DB!.prepare(
       `INSERT INTO albums (album_name, drive_folder_id, drive_url, status, created_by)
        VALUES (?, ?, ?, 'queued', ?)
        RETURNING *`
     )
-      .bind(initialAlbumName, folderId, canonicalDriveUrl, auth.user.username)
+      .bind(
+        initialName,
+        folderIds[0],
+        `https://drive.google.com/drive/folders/${folderIds[0]}`,
+        auth.user.username
+      )
       .first<AlbumRow>();
   }
 
   if (!album) {
-    return jsonResponse({ error: 'Không thể lưu thông tin album vào D1.' }, 500);
+    return jsonResponse({ error: 'Không thể khởi tạo bản ghi giải chạy trong D1.' }, 500);
   }
+
+  // Lấy toàn bộ file đã quét của giải này để tránh quét trùng ảnh giữa các link/lần chạy
+  const prevFiles = await env.ADMIN_DB!.prepare(
+    'SELECT drive_file_id FROM indexed_files WHERE album_id = ?'
+  )
+    .bind(album.id)
+    .all<{ drive_file_id: string }>();
+  const skipFileIds = (prevFiles.results || []).map((r) => r.drive_file_id);
 
   const origin = resolveCallbackOrigin(request, env);
   const callbackUrl = `${origin}/api/admin/webhook/progress`;
   const webhookSecret = getWebhookSecret(env);
 
-  try {
-    const triggerRes = await fetch(modalWebhookUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Webhook-Secret': webhookSecret,
-      },
-      body: JSON.stringify({
-        album_id: album.id,
-        album_name: customAlbumName || album.album_name,
-        auto_resolve_name: !customAlbumName && album.album_name.startsWith('Drive-'),
-        drive_folder_id: folderId,
-        skip_file_ids: skipFileIds,
-        pinecone_host: pineconeHost,
-        pinecone_api_key: pineconeApiKey,
-        google_drive_api_key: env.GOOGLE_DRIVE_API_KEY?.trim() || '',
-        callback_url: callbackUrl,
-      }),
-    });
+  let triggeredCount = 0;
+  let skippedBusyCount = 0;
+  const failedSources: string[] = [];
 
-    if (!triggerRes.ok) {
-      const errText = await triggerRes.text().catch(() => '');
-      const msg = `Modal Indexer trả về lỗi ${triggerRes.status}: ${errText.slice(0, 200)}`;
-      await env.ADMIN_DB!.prepare(
-        `UPDATE albums SET status = 'error', error_message = ?, updated_at = datetime('now') WHERE id = ?`
-      )
-        .bind(msg, album.id)
-        .run();
-      return jsonResponse({ error: msg }, 502);
-    }
-  } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : 'Không thể kết nối tới Modal Background Indexer.';
-    await env.ADMIN_DB!.prepare(
-      `UPDATE albums SET status = 'error', error_message = ?, updated_at = datetime('now') WHERE id = ?`
+  for (let i = 0; i < folderIds.length; i++) {
+    const folderId = folderIds[i];
+    const canonicalUrl = `https://drive.google.com/drive/folders/${folderId}`;
+
+    let source = await env.ADMIN_DB!.prepare(
+      'SELECT * FROM album_sources WHERE album_id = ? AND drive_folder_id = ?'
     )
-      .bind(msg, album.id)
-      .run();
-    return jsonResponse({ error: msg }, 502);
+      .bind(album.id, folderId)
+      .first<AlbumSourceRow>();
+
+    if (source && (source.status === 'queued' || source.status === 'indexing')) {
+      skippedBusyCount++;
+      continue;
+    }
+
+    const labelForSource =
+      folderIds.length === 1 && customSourceLabel
+        ? customSourceLabel
+        : source?.source_label || `Nguồn Drive #${i + 1}`;
+    const shouldAutoResolveLabel = !(folderIds.length === 1 && customSourceLabel);
+
+    if (source) {
+      source = await env.ADMIN_DB!.prepare(
+        `UPDATE album_sources
+         SET status = 'queued',
+             source_label = ?,
+             error_message = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?
+         RETURNING *`
+      )
+        .bind(labelForSource, source.id)
+        .first<AlbumSourceRow>();
+    } else {
+      source = await env.ADMIN_DB!.prepare(
+        `INSERT INTO album_sources (album_id, source_label, drive_folder_id, drive_url, status, created_by)
+         VALUES (?, ?, ?, ?, 'queued', ?)
+         RETURNING *`
+      )
+        .bind(album.id, labelForSource, folderId, canonicalUrl, auth.user.username)
+        .first<AlbumSourceRow>();
+    }
+
+    if (!source) continue;
+
+    try {
+      const triggerRes = await fetch(modalWebhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Webhook-Secret': webhookSecret,
+        },
+        body: JSON.stringify({
+          album_id: album.id,
+          source_id: source.id,
+          album_name: album.album_name,
+          source_label: shouldAutoResolveLabel ? '' : labelForSource,
+          auto_resolve_name: autoResolveAlbumName && i === 0,
+          auto_resolve_source_label: shouldAutoResolveLabel,
+          drive_folder_id: folderId,
+          skip_file_ids: skipFileIds,
+          pinecone_host: pineconeHost,
+          pinecone_api_key: pineconeApiKey,
+          google_drive_api_key: env.GOOGLE_DRIVE_API_KEY?.trim() || '',
+          callback_url: callbackUrl,
+        }),
+      });
+
+      if (!triggerRes.ok) {
+        const errText = await triggerRes.text().catch(() => '');
+        const msg = `Modal lỗi ${triggerRes.status}: ${errText.slice(0, 180)}`;
+        await env.ADMIN_DB!.prepare(
+          `UPDATE album_sources SET status = 'error', error_message = ?, updated_at = datetime('now') WHERE id = ?`
+        )
+          .bind(msg, source.id)
+          .run();
+        failedSources.push(msg);
+      } else {
+        triggeredCount++;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối Modal Indexer.';
+      await env.ADMIN_DB!.prepare(
+        `UPDATE album_sources SET status = 'error', error_message = ?, updated_at = datetime('now') WHERE id = ?`
+      )
+        .bind(msg, source.id)
+        .run();
+      failedSources.push(msg);
+    }
   }
 
-  return jsonResponse({ ok: true, album, skipped_existing: skipFileIds.length }, 202);
+  await recomputeAlbumAggregate(env.ADMIN_DB!, album.id);
+
+  if (triggeredCount === 0 && failedSources.length > 0) {
+    return jsonResponse({ error: failedSources[0] }, 502);
+  }
+  if (triggeredCount === 0 && skippedBusyCount > 0) {
+    return jsonResponse(
+      { error: 'Các link Google Drive này đều đang trong quá trình quét, vui lòng chờ.' },
+      409
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      album,
+      triggered_sources: triggeredCount,
+      skipped_busy: skippedBusyCount,
+      skipped_existing: skipFileIds.length,
+    },
+    202
+  );
 };

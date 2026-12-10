@@ -213,8 +213,11 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
     import requests
 
     album_id = int(payload["album_id"])
+    source_id = payload.get("source_id")
     album_name = str(payload["album_name"]).strip()
+    source_label = str(payload.get("source_label") or "").strip()
     auto_resolve_name = bool(payload.get("auto_resolve_name", False))
+    auto_resolve_source_label = bool(payload.get("auto_resolve_source_label", False))
     drive_folder_id = str(payload["drive_folder_id"]).strip()
     skip_ids = set(payload.get("skip_file_ids") or [])
     pinecone_host = str(payload["pinecone_host"]).strip()
@@ -229,13 +232,11 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
     }
 
     def post_progress(data: Dict[str, Any]) -> None:
+        body: Dict[str, Any] = {"album_id": album_id, **data}
+        if source_id is not None:
+            body["source_id"] = int(source_id)
         try:
-            session.post(
-                callback_url,
-                headers=cb_headers,
-                json={"album_id": album_id, **data},
-                timeout=20,
-            )
+            session.post(callback_url, headers=cb_headers, json=body, timeout=20)
         except Exception as exc:
             print(f"[WARN] progress callback failed: {exc}")
 
@@ -247,8 +248,8 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
                 "và nạp secret GOOGLE_DRIVE_API_KEY."
             )
 
-        # Tự lấy tên thư mục Google Drive nếu admin bỏ trống tên Album
-        if auto_resolve_name:
+        # Lấy tên thư mục thật trên Google Drive để điền tên Album hoặc tên Nguồn Drive
+        if auto_resolve_name or auto_resolve_source_label:
             meta_r = session.get(
                 f"https://www.googleapis.com/drive/v3/files/{drive_folder_id}",
                 params={"fields": "name", "supportsAllDrives": "true", "key": google_drive_api_key},
@@ -257,7 +258,10 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
             if meta_r.ok:
                 resolved = (meta_r.json().get("name") or "").strip()
                 if resolved:
-                    album_name = resolved
+                    if auto_resolve_name:
+                        album_name = resolved
+                    if auto_resolve_source_label and not source_label:
+                        source_label = resolved
 
         # Quét đệ quy toàn bộ file ảnh trong thư mục Google Drive công khai
         image_exts = {".jpg", ".jpeg", ".png", ".webp"}
@@ -304,14 +308,19 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
                     break
 
         pending_images = [img for img in all_images if img["id"] not in skip_ids]
+        already_done = len(all_images) - len(pending_images)
 
-        post_progress(
-            {
-                "album_name": album_name,
-                "status": "indexing",
-                "total_photos": len(all_images),
-            }
-        )
+        init_payload: Dict[str, Any] = {
+            "status": "indexing",
+            "total_photos": len(all_images),
+            "processed_photos_set": already_done,
+        }
+        if auto_resolve_name and album_name:
+            init_payload["album_name"] = album_name
+        if source_label:
+            init_payload["source_label"] = source_label
+
+        post_progress(init_payload)
 
         if not pending_images:
             post_progress({"status": "done", "error_message": None})
