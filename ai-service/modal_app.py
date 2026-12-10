@@ -24,6 +24,7 @@ image = (
         "python-multipart==0.0.20",
         "insightface==0.7.3",
         "onnxruntime==1.21.1",
+        "rapidocr-onnxruntime==1.4.4",
         "opencv-python-headless==4.11.0.86",
         "numpy==1.26.4",
         "Pillow==11.2.1",
@@ -33,7 +34,8 @@ image = (
         "python -c \"from insightface.app import FaceAnalysis; "
         "app = FaceAnalysis(name='buffalo_l', root='/root/.insightface', "
         "allowed_modules=['detection', 'recognition'], providers=['CPUExecutionProvider']); "
-        "app.prepare(ctx_id=-1, det_size=(640, 640))\""
+        "app.prepare(ctx_id=-1, det_size=(640, 640)); "
+        "from rapidocr_onnxruntime import RapidOCR; RapidOCR()\""
     )
     .add_local_file("app.py", remote_path="/root/app.py")
 )
@@ -66,8 +68,10 @@ def index_drive_batch(
     pinecone_api_key: str,
     min_det_score: float = 0.55,
     min_face_px: int = 24,
+    enable_bib_ocr: bool = False,
 ) -> Dict[str, Any]:
     import io
+    import re
     import time
 
     import cv2
@@ -83,6 +87,57 @@ def index_drive_batch(
         providers=["CPUExecutionProvider"],
     )
     analyzer.prepare(ctx_id=-1, det_size=(960, 960))
+
+    ocr_engine = None
+    bib_token_re = re.compile(r"^(?:[A-Z]{0,2}\d{2,6}|\d{2,6}[A-Z]?)$")
+    if enable_bib_ocr:
+        from rapidocr_onnxruntime import RapidOCR
+
+        ocr_engine = RapidOCR()
+
+    def extract_bibs(bgr: np.ndarray) -> List[str]:
+        if ocr_engine is None:
+            return []
+        try:
+            h, w = bgr.shape[:2]
+            max_side = max(h, w)
+            if max_side > 1280:
+                scale = 1280.0 / max_side
+                ocr_img = cv2.resize(
+                    bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA
+                )
+            else:
+                ocr_img = bgr
+
+            ocr_result, _ = ocr_engine(ocr_img)
+            if not ocr_result:
+                return []
+
+            found: List[str] = []
+            seen = set()
+            for entry in ocr_result:
+                if not entry or len(entry) < 3:
+                    continue
+                raw_text = str(entry[1] or "").upper()
+                conf = float(entry[2] or 0.0)
+                if conf < 0.60:
+                    continue
+                for part in re.split(r"[^A-Z0-9]+", raw_text):
+                    if not part or not bib_token_re.match(part):
+                        continue
+                    # Bỏ qua chuỗi toàn số chỉ có 2 chữ số có khả năng là năm/giờ nhiễu nếu quá ngắn?
+                    # Vẫn cho phép BIB 3-6 chữ số hoặc chữ+số (>= 3 ký tự) để ít nhiễu nhất
+                    if len(part) < 3:
+                        continue
+                    if part not in seen:
+                        seen.add(part)
+                        found.append(part)
+                        if len(found) >= 15:
+                            return found
+            return found
+        except Exception as exc:
+            print(f"[WARN] BIB OCR error: {exc}")
+            return []
 
     session = requests.Session()
     session.headers.update({"User-Agent": "RunROOE-Indexer/1.0"})
@@ -150,6 +205,8 @@ def index_drive_batch(
 
             bgr_img = cv2.cvtColor(np.asarray(pil_img, dtype=np.uint8), cv2.COLOR_RGB2BGR)
             faces = analyzer.get(bgr_img)
+            detected_bibs = extract_bibs(bgr_img) if enable_bib_ocr else []
+            thumbnail_url = f"https://lh3.googleusercontent.com/d/{file_id}=w600"
 
             valid_faces = []
             for face in faces:
@@ -163,12 +220,17 @@ def index_drive_batch(
 
             if not valid_faces:
                 stats["no_face"] += 1
-                stats["indexed_files"].append(
-                    {"drive_file_id": file_id, "faces_count": 0, "status": "no_face"}
-                )
+                file_entry: Dict[str, Any] = {
+                    "drive_file_id": file_id,
+                    "faces_count": 0,
+                    "status": "no_face",
+                }
+                if detected_bibs:
+                    file_entry["bibs"] = detected_bibs
+                    file_entry["thumbnail_url"] = thumbnail_url
+                    file_entry["taken_at"] = taken_at
+                stats["indexed_files"].append(file_entry)
                 continue
-
-            thumbnail_url = f"https://lh3.googleusercontent.com/d/{file_id}=w600"
 
             for face_idx, face in enumerate(valid_faces):
                 normed = getattr(face, "normed_embedding", None)
@@ -194,9 +256,16 @@ def index_drive_batch(
 
             stats["indexed_photos"] += 1
             stats["indexed_faces"] += len(valid_faces)
-            stats["indexed_files"].append(
-                {"drive_file_id": file_id, "faces_count": len(valid_faces), "status": "ok"}
-            )
+            file_entry_ok: Dict[str, Any] = {
+                "drive_file_id": file_id,
+                "faces_count": len(valid_faces),
+                "status": "ok",
+            }
+            if detected_bibs:
+                file_entry_ok["bibs"] = detected_bibs
+                file_entry_ok["thumbnail_url"] = thumbnail_url
+                file_entry_ok["taken_at"] = taken_at
+            stats["indexed_files"].append(file_entry_ok)
 
             if len(pending_vectors) >= 100:
                 flush()
@@ -218,6 +287,7 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
     source_label = str(payload.get("source_label") or "").strip()
     auto_resolve_name = bool(payload.get("auto_resolve_name", False))
     auto_resolve_source_label = bool(payload.get("auto_resolve_source_label", False))
+    enable_bib_ocr = bool(payload.get("enable_bib_ocr", False))
     drive_folder_id = str(payload["drive_folder_id"]).strip()
     skip_ids = set(payload.get("skip_file_ids") or [])
     pinecone_host = str(payload["pinecone_host"]).strip()
@@ -338,6 +408,7 @@ def run_drive_index_job(payload: Dict[str, Any], webhook_secret: str) -> Dict[st
                 "album_name": album_name,
                 "pinecone_host": pinecone_host,
                 "pinecone_api_key": pinecone_api_key,
+                "enable_bib_ocr": enable_bib_ocr,
             },
         ):
             post_progress(

@@ -18,26 +18,38 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     return jsonResponse({ error: 'Chưa gắn Cloudflare D1 database (ADMIN_DB).' }, 503);
   }
 
-  let body: { allow_all_albums?: unknown };
+  let body: { allow_all_albums?: unknown; enable_bib_search?: unknown };
   try {
-    body = (await request.json()) as { allow_all_albums?: unknown };
+    body = (await request.json()) as { allow_all_albums?: unknown; enable_bib_search?: unknown };
   } catch {
     return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
   }
 
-  if (typeof body.allow_all_albums !== 'boolean') {
+  const updates: Array<{ key: string; val: string }> = [];
+  if (body.allow_all_albums !== undefined) {
+    if (typeof body.allow_all_albums !== 'boolean') {
+      return jsonResponse({ error: 'allow_all_albums phải là boolean.' }, 400);
+    }
+    updates.push({ key: 'allow_all_albums', val: body.allow_all_albums ? '1' : '0' });
+  }
+
+  if (body.enable_bib_search !== undefined) {
+    if (typeof body.enable_bib_search !== 'boolean') {
+      return jsonResponse({ error: 'enable_bib_search phải là boolean.' }, 400);
+    }
+    updates.push({ key: 'enable_bib_search', val: body.enable_bib_search ? '1' : '0' });
+  }
+
+  if (updates.length === 0) {
     return jsonResponse(
-      { error: 'Trường allow_all_albums phải là giá trị boolean (true/false).' },
+      { error: 'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums hoặc enable_bib_search).' },
       400
     );
   }
 
-  await setAppSetting(
-    env.ADMIN_DB,
-    'allow_all_albums',
-    body.allow_all_albums ? '1' : '0',
-    auth.user.username
-  );
+  for (const u of updates) {
+    await setAppSetting(env.ADMIN_DB, u.key, u.val, auth.user.username);
+  }
 
   const settings = await getAppSettings(env.ADMIN_DB);
   return jsonResponse({ ok: true, settings }, 200, { 'Cache-Control': 'no-store' });

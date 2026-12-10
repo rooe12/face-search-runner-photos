@@ -51,6 +51,9 @@ export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
 export interface AdminAlbum {
   id: number;
   album_name: string;
+  display_name: string;
+  event_date: string;
+  is_pinned: boolean;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -70,10 +73,19 @@ export interface AdminAlbum {
   access_passcode: string;
   private_scope: PrivateAlbumScope;
   pinecone_faces: number;
+  bib_count: number;
   sources: AdminAlbumSource[];
+}
+
+export interface PineconeQuotaInfo {
+  total_vectors: number;
+  estimated_capacity: number;
+  usage_percent: number;
+  total_bibs: number;
 }
 
 export interface AdminAppSettings {
   allow_all_albums: boolean;
+  enable_bib_search: boolean;
 }
 

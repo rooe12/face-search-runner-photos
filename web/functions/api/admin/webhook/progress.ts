@@ -1,11 +1,14 @@
 import { Env, jsonResponse } from '../../../types';
-import { ensureAdminSchema, recomputeAlbumAggregate } from '../../../lib/db';
+import { ensureAdminSchema, normalizeBibNumber, recomputeAlbumAggregate } from '../../../lib/db';
 import { getWebhookSecret } from '../../../lib/auth';
 
 interface IndexedFileEntry {
   drive_file_id: string;
   faces_count: number;
   status: string;
+  bibs?: string[];
+  thumbnail_url?: string;
+  taken_at?: string;
 }
 
 interface ProgressPayload {
@@ -172,10 +175,29 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
            VALUES (?, ?, ?, ?, ?, datetime('now'))`
         ).bind(albumId, f.drive_file_id, f.faces_count ?? 0, f.status || 'ok', sourceId)
       );
+
+      if (Array.isArray(f.bibs) && f.bibs.length > 0) {
+        const thumbUrl =
+          f.thumbnail_url?.trim() || `https://lh3.googleusercontent.com/d/${f.drive_file_id}=w600`;
+        const takenAt = f.taken_at && f.taken_at.trim() !== '' ? f.taken_at.trim() : null;
+        for (const rawBib of f.bibs) {
+          const bib = normalizeBibNumber(rawBib);
+          if (!bib) continue;
+          statements.push(
+            env.ADMIN_DB.prepare(
+              `INSERT OR REPLACE INTO photo_bibs
+                (album_id, drive_file_id, bib_number, thumbnail_url, taken_at, source_id)
+               VALUES (?, ?, ?, ?, ?, ?)`
+            ).bind(albumId, f.drive_file_id, bib, thumbUrl, takenAt, sourceId)
+          );
+        }
+      }
     }
   }
 
-  await env.ADMIN_DB.batch(statements);
+  for (let i = 0; i < statements.length; i += 150) {
+    await env.ADMIN_DB.batch(statements.slice(i, i + 150));
+  }
 
   if (sourceId) {
     await recomputeAlbumAggregate(env.ADMIN_DB, albumId);

@@ -95,14 +95,24 @@ function PhotoCard({
             />
           )}
 
-          {/* Match score pill */}
-          <span
-            className={`absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
-              scorePercent >= 65 ? 'bg-[#0D9459]/92' : 'bg-[#111418]/82'
-            }`}
-          >
-            {scorePercent}% khớp
-          </span>
+          {/* Match score / BIB pill */}
+          {item.match_type === 'both' ? (
+            <span className="absolute top-2.5 left-2.5 rounded-full bg-[#E94E24]/95 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm">
+              {scorePercent}% + BIB {item.matched_bib}
+            </span>
+          ) : item.match_type === 'bib' ? (
+            <span className="absolute top-2.5 left-2.5 rounded-full bg-amber-600/95 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm">
+              BIB #{item.matched_bib}
+            </span>
+          ) : (
+            <span
+              className={`absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
+                scorePercent >= 65 ? 'bg-[#0D9459]/92' : 'bg-[#111418]/82'
+              }`}
+            >
+              {scorePercent}% khớp
+            </span>
+          )}
 
           {/* Checkbox tròn khi ở chế độ chọn nhiều ảnh */}
           {selectMode ? (

@@ -4,6 +4,8 @@ export interface SearchResultItem {
   score: number;
   taken_at: string | null;
   album_name?: string;
+  match_type?: 'face' | 'bib' | 'both';
+  matched_bib?: string;
 }
 
 export interface SearchResponse {
@@ -13,6 +15,7 @@ export interface SearchResponse {
   limit?: number;
   threshold: number;
   album: string;
+  bib?: string | null;
   results: SearchResultItem[];
 }
 
@@ -25,6 +28,9 @@ export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 
 export interface AlbumSummary {
   name: string;
+  display_name?: string;
+  event_date?: string;
+  is_pinned?: boolean;
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
@@ -32,6 +38,7 @@ export interface AlbumSummary {
 
 export interface PublicAppSettings {
   allow_all_albums: boolean;
+  enable_bib_search: boolean;
 }
 
 export interface ViewerInfo {

@@ -1,5 +1,6 @@
 import { Env, jsonResponse } from '../types';
 import { createStreamingZip } from '../lib/zip';
+import { checkRateLimit, getClientIp } from '../lib/db';
 import { fetchDriveOriginalResponse } from './photo/[id]';
 
 export const MAX_ZIP_PHOTOS = 15;
@@ -22,6 +23,19 @@ function sanitizeZipPrefix(raw?: string): string {
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const clientIp = getClientIp(request);
+  const rl = await checkRateLimit(env.ADMIN_DB, `zip:${clientIp}`, 8, 600);
+  if (!rl.allowed) {
+    return jsonResponse(
+      {
+        error: `Bạn đã tạo quá nhiều gói ZIP trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
+        code: 'RATE_LIMITED',
+      },
+      429,
+      { 'Retry-After': String(rl.retryAfterSeconds) }
+    );
+  }
+
   let body: DownloadRequestBody = {};
   const contentType = (request.headers.get('content-type') || '').toLowerCase();
 

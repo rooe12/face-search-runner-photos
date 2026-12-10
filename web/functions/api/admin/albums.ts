@@ -10,6 +10,7 @@ import {
   PrivateAlbumScope,
   extractMultipleDriveFolderIds,
   generateAccessToken,
+  getAppSettings,
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
@@ -17,10 +18,14 @@ import {
 import { getWebhookSecret, requireAdmin } from '../../lib/auth';
 
 const MAX_LINKS_PER_SUBMIT = 15;
+const PINECONE_FREE_ESTIMATED_CAPACITY = 350_000; // 2GB Free Starter (~350k vector 512d + metadata)
 
 interface AlbumRow {
   id: number;
   album_name: string;
+  display_name?: string;
+  event_date?: string;
+  is_pinned?: number;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -63,12 +68,15 @@ interface AlbumSourceRow {
 
 interface PineconeStatsResponse {
   namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
+  totalVectorCount?: number;
 }
 
-async function fetchPineconeNamespaces(env: Env): Promise<Record<string, number>> {
+async function fetchPineconeStats(
+  env: Env
+): Promise<{ namespaces: Record<string, number>; totalVectors: number }> {
   const host = env.PINECONE_INDEX_HOST ? normalizeBaseUrl(env.PINECONE_INDEX_HOST) : '';
   const apiKey = env.PINECONE_API_KEY?.trim() || '';
-  if (!host || !apiKey) return {};
+  if (!host || !apiKey) return { namespaces: {}, totalVectors: 0 };
 
   try {
     const res = await fetch(`${host}/describe_index_stats`, {
@@ -80,18 +88,23 @@ async function fetchPineconeNamespaces(env: Env): Promise<Record<string, number>
       },
       body: '{}',
     });
-    if (!res.ok) return {};
+    if (!res.ok) return { namespaces: {}, totalVectors: 0 };
     const data = (await res.json()) as PineconeStatsResponse;
     const out: Record<string, number> = {};
+    let sum = 0;
     for (const [name, info] of Object.entries(data.namespaces ?? {})) {
       const count = info.vectorCount ?? info.recordCount ?? 0;
       if (name.trim() && count > 0) {
         out[name.trim()] = count;
+        sum += count;
       }
     }
-    return out;
+    return {
+      namespaces: out,
+      totalVectors: typeof data.totalVectorCount === 'number' ? data.totalVectorCount : sum,
+    };
   } catch {
-    return {};
+    return { namespaces: {}, totalVectors: 0 };
   }
 }
 
@@ -99,12 +112,20 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
 
-  const [dbAlbums, dbSources, pineconeNamespaces] = await Promise.all([
-    env.ADMIN_DB!.prepare('SELECT * FROM albums ORDER BY id DESC').all<AlbumRow>(),
+  const [dbAlbums, dbSources, bibCounts, pcStats] = await Promise.all([
+    env.ADMIN_DB!.prepare(
+      'SELECT * FROM albums ORDER BY is_pinned DESC, event_date DESC, id DESC'
+    ).all<AlbumRow>(),
     env.ADMIN_DB!.prepare('SELECT * FROM album_sources ORDER BY id ASC').all<AlbumSourceRow>(),
-    fetchPineconeNamespaces(env),
+    env.ADMIN_DB!.prepare(
+      'SELECT album_id, COUNT(*) as cnt FROM photo_bibs GROUP BY album_id'
+    )
+      .all<{ album_id: number; cnt: number }>()
+      .catch(() => ({ results: [] as Array<{ album_id: number; cnt: number }> })),
+    fetchPineconeStats(env),
   ]);
 
+  const pineconeNamespaces = pcStats.namespaces;
   const rows = dbAlbums.results || [];
   const allSources = dbSources.results || [];
   const knownNames = new Set(rows.map((r) => r.album_name));
@@ -139,6 +160,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     sourcesByAlbum.set(src.album_id, list);
   }
 
+  const bibCountByAlbum = new Map<number, number>();
+  let totalBibs = 0;
+  for (const b of bibCounts.results || []) {
+    bibCountByAlbum.set(b.album_id, b.cnt || 0);
+    totalBibs += b.cnt || 0;
+  }
+
   // Nếu tài khoản là photographer, ẩn các giải riêng tư (owner_only) của người khác
   const visibleRows = rows.filter((row) => {
     const vis = normalizeVisibility(row.visibility);
@@ -156,15 +184,32 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const enriched = visibleRows.map((row) => ({
     ...row,
+    display_name: (row.display_name || '').trim(),
+    event_date: (row.event_date || '').trim(),
+    is_pinned: Boolean(row.is_pinned),
     visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
     access_token: row.access_token || '',
     access_passcode: row.access_passcode || '',
     private_scope: normalizePrivateScope(row.private_scope) as PrivateAlbumScope,
     pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
+    bib_count: bibCountByAlbum.get(row.id) ?? 0,
     sources: sourcesByAlbum.get(row.id) || [],
   }));
 
-  return jsonResponse({ albums: enriched });
+  const usagePercent = Math.min(
+    100,
+    Math.round((pcStats.totalVectors / PINECONE_FREE_ESTIMATED_CAPACITY) * 1000) / 10
+  );
+
+  return jsonResponse({
+    albums: enriched,
+    pinecone_quota: {
+      total_vectors: pcStats.totalVectors,
+      estimated_capacity: PINECONE_FREE_ESTIMATED_CAPACITY,
+      usage_percent: usagePercent,
+      total_bibs: totalBibs,
+    },
+  });
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
@@ -194,6 +239,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let body: {
     album_id?: number;
     album_name?: string;
+    event_date?: string;
+    is_pinned?: boolean;
     drive_url?: string;
     drive_urls?: string | string[];
     source_label?: string;
@@ -229,9 +276,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     );
   }
 
+  const appSettings = await getAppSettings(env.ADMIN_DB);
+
   // 1. Tìm hoặc tạo Giải chạy (album) cha
   let album: AlbumRow | null = null;
   const customAlbumName = (body.album_name || '').trim();
+  const customEventDate = (body.event_date || '').trim().slice(0, 10);
+  const customIsPinned = body.is_pinned ? 1 : 0;
   const customSourceLabel = (body.source_label || '').trim();
   const requestedVisibility = normalizeVisibility(body.visibility);
   const requestedPasscode = (body.access_passcode || '').trim().slice(0, 40);
@@ -257,7 +308,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       .bind(customAlbumName)
       .first<AlbumRow>();
   } else if (folderIds.length === 1) {
-    // Nếu chỉ dán 1 link và không nhập tên giải, kiểm tra xem link đó đã thuộc giải nào chưa
     const existingSrc = await env.ADMIN_DB!.prepare(
       'SELECT album_id FROM album_sources WHERE drive_folder_id = ? LIMIT 1'
     )
@@ -279,13 +329,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     album = await env.ADMIN_DB!.prepare(
       `INSERT INTO albums
-        (album_name, drive_folder_id, drive_url, status, created_by,
+        (album_name, display_name, event_date, is_pinned, drive_folder_id, drive_url, status, created_by,
          visibility, access_token, access_passcode, private_scope)
-       VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
        RETURNING *`
     )
       .bind(
         initialName,
+        customAlbumName,
+        customEventDate,
+        customIsPinned,
         folderIds[0],
         `https://drive.google.com/drive/folders/${folderIds[0]}`,
         auth.user.username,
@@ -376,6 +429,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
           source_label: shouldAutoResolveLabel ? '' : labelForSource,
           auto_resolve_name: autoResolveAlbumName && i === 0,
           auto_resolve_source_label: shouldAutoResolveLabel,
+          enable_bib_ocr: appSettings.enable_bib_search,
           drive_folder_id: folderId,
           skip_file_ids: skipFileIds,
           pinecone_host: pineconeHost,

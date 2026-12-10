@@ -20,6 +20,9 @@ interface PineconeStatsResponse {
 
 export interface AlbumSummary {
   name: string;
+  display_name?: string;
+  event_date?: string;
+  is_pinned?: boolean;
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
@@ -31,7 +34,7 @@ function parseDefaultAlbums(raw?: string): AlbumSummary[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((name) => ({ name, visibility: 'public' as const }));
+    .map((name) => ({ name, display_name: name, visibility: 'public' as const }));
 }
 
 function canViewPrivateAlbum(meta: AlbumAccessMeta, user: SessionUser | null): boolean {
@@ -117,28 +120,54 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
       : fallbackAlbums;
 
-  const visibleAlbums: AlbumSummary[] = [];
+  const visibleWithMeta: Array<{ item: AlbumSummary; id: number; eventDate: string; pinned: boolean }> = [];
   for (const item of rawList) {
     const meta = accessMap.get(item.name);
     if (!meta || meta.visibility === 'public') {
-      visibleAlbums.push({
-        name: item.name,
-        count: item.count,
-        visibility: 'public',
+      visibleWithMeta.push({
+        item: {
+          name: item.name,
+          display_name: meta?.display_name || item.name,
+          event_date: meta?.event_date || '',
+          is_pinned: Boolean(meta?.is_pinned),
+          count: item.count,
+          visibility: 'public',
+        },
+        id: meta?.id ?? 0,
+        eventDate: meta?.event_date || '',
+        pinned: Boolean(meta?.is_pinned),
       });
     } else if (meta.visibility === 'private') {
       if (canViewPrivateAlbum(meta, sessionUser)) {
-        visibleAlbums.push({
-          name: item.name,
-          count: item.count,
-          visibility: 'private',
+        visibleWithMeta.push({
+          item: {
+            name: item.name,
+            display_name: meta.display_name || item.name,
+            event_date: meta.event_date || '',
+            is_pinned: Boolean(meta.is_pinned),
+            count: item.count,
+            visibility: 'private',
+          },
+          id: meta.id,
+          eventDate: meta.event_date || '',
+          pinned: Boolean(meta.is_pinned),
         });
       }
     }
     // visibility === 'unlisted' KHÔNG BAO GIỜ xuất hiện trong danh sách chung
   }
 
-  visibleAlbums.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  // Sắp xếp: Ghim lên đầu -> Ngày giải mới nhất -> Giải mới tạo nhất -> A-Z
+  visibleWithMeta.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.eventDate !== b.eventDate) return b.eventDate.localeCompare(a.eventDate);
+    if (a.id !== b.id) return b.id - a.id;
+    return (a.item.display_name || a.item.name).localeCompare(
+      b.item.display_name || b.item.name,
+      'vi'
+    );
+  });
+  const visibleAlbums = visibleWithMeta.map((x) => x.item);
 
   // Xử lý mở giải qua link trực tiếp (?album=...&key=...)
   let unlockedAlbum: AlbumSummary | null = null;
@@ -150,6 +179,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const faceCount = namespaceCounts.get(requestedAlbum) ?? 0;
 
     if (meta) {
+      const label = meta.display_name || meta.album_name;
       if (meta.visibility === 'unlisted') {
         const staffBypass = isAdminOrOwner(meta, sessionUser);
         const keyValid =
@@ -160,6 +190,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         if (staffBypass || keyValid) {
           unlockedAlbum = {
             name: meta.album_name,
+            display_name: label,
+            event_date: meta.event_date || '',
+            is_pinned: Boolean(meta.is_pinned),
             count: faceCount,
             visibility: 'unlisted',
             requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
@@ -172,6 +205,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         if (canViewPrivateAlbum(meta, sessionUser)) {
           unlockedAlbum = {
             name: meta.album_name,
+            display_name: label,
+            event_date: meta.event_date || '',
+            is_pinned: Boolean(meta.is_pinned),
             count: faceCount,
             visibility: 'private',
             requires_passcode: false,
@@ -184,6 +220,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       } else {
         unlockedAlbum = {
           name: meta.album_name,
+          display_name: label,
+          event_date: meta.event_date || '',
+          is_pinned: Boolean(meta.is_pinned),
           count: faceCount,
           visibility: 'public',
           requires_passcode: false,
@@ -192,6 +231,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     } else if (namespaceCounts.has(requestedAlbum)) {
       unlockedAlbum = {
         name: requestedAlbum,
+        display_name: requestedAlbum,
         count: faceCount,
         visibility: 'public',
         requires_passcode: false,

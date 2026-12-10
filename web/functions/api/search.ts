@@ -7,7 +7,15 @@ import {
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
-import { getAlbumAccessMap, getAppSettings, timingSafeEqualStr } from '../lib/db';
+import {
+  buildBibCandidates,
+  checkRateLimit,
+  getAlbumAccessMap,
+  getAppSettings,
+  getClientIp,
+  normalizeBibNumber,
+  timingSafeEqualStr,
+} from '../lib/db';
 import { getAuthenticatedUser } from '../lib/auth';
 
 const DEFAULT_THRESHOLD = 0.45;
@@ -179,22 +187,25 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
 
+  // 0. Rate limit nhẹ theo IP (25 lượt tìm / 10 phút) để bảo vệ hạn mức miễn phí
+  const clientIp = getClientIp(request);
+  const rl = await checkRateLimit(env.ADMIN_DB, `search:${clientIp}`, 25, 600);
+  if (!rl.allowed) {
+    return jsonResponse(
+      {
+        error: `Bạn đã tìm kiếm quá nhanh trong 10 phút qua. Vui lòng thử lại sau ${Math.ceil(rl.retryAfterSeconds / 60)} phút.`,
+        code: 'RATE_LIMITED',
+      },
+      429,
+      { 'Retry-After': String(rl.retryAfterSeconds) }
+    );
+  }
+
   const pineconeHost = env.PINECONE_INDEX_HOST
     ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
     : '';
   const pineconeApiKey = env.PINECONE_API_KEY?.trim() || '';
   const aiEmbedApiUrl = env.AI_EMBED_API_URL?.trim() || '';
-
-  if (!pineconeHost || !pineconeApiKey || !aiEmbedApiUrl) {
-    return jsonResponse(
-      {
-        error:
-          'Hệ thống chưa được cấu hình đủ biến môi trường (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL).',
-        code: 'MISSING_ENV',
-      },
-      500
-    );
-  }
 
   let imageBlob: Blob | null = null;
   let imageFilename = 'selfie.jpg';
@@ -203,6 +214,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let limit = DEFAULT_LIMIT;
   let accessKey = '';
   let passcode = '';
+  let bibQuery = '';
 
   const contentType = request.headers.get('content-type') || '';
 
@@ -211,16 +223,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const formData = await request.formData();
       const uploaded = formData.get('image') ?? formData.get('file');
 
-      if (!uploaded || typeof uploaded === 'string') {
-        return jsonResponse(
-          { error: 'Vui lòng chọn hoặc chụp một ảnh khuôn mặt hợp lệ.', code: 'MISSING_IMAGE' },
-          400
-        );
+      if (uploaded && typeof uploaded !== 'string') {
+        const fileObj = uploaded as unknown as File;
+        if (fileObj.size > 0) {
+          imageBlob = fileObj;
+          imageFilename = fileObj.name || 'selfie.jpg';
+        }
       }
 
-      const fileObj = uploaded as unknown as File;
-      imageBlob = fileObj;
-      imageFilename = fileObj.name || 'selfie.jpg';
       threshold = clamp(parseNumber(formData.get('threshold'), DEFAULT_THRESHOLD), 0.1, 0.95);
       limit = Math.round(clamp(parseNumber(formData.get('limit'), DEFAULT_LIMIT), 1, MAX_LIMIT));
       const albumVal = formData.get('album');
@@ -229,6 +239,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       accessKey = typeof keyVal === 'string' ? keyVal.trim() : '';
       const pinVal = formData.get('passcode');
       passcode = typeof pinVal === 'string' ? pinVal.trim() : '';
+      bibQuery = normalizeBibNumber(formData.get('bib'));
     } else if (contentType.includes('application/json')) {
       const body = (await request.json()) as {
         image_base64?: string;
@@ -239,21 +250,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         access_key?: string;
         key?: string;
         passcode?: string;
+        bib?: string;
       };
       const rawBase64 = body.image_base64 || body.image;
-      if (!rawBase64 || typeof rawBase64 !== 'string') {
-        return jsonResponse(
-          { error: 'Thiếu dữ liệu ảnh base64 trong yêu cầu.', code: 'MISSING_IMAGE' },
-          400
-        );
+      if (rawBase64 && typeof rawBase64 === 'string') {
+        const { bytes, mimeType } = decodeBase64Image(rawBase64);
+        if (bytes.length > 0) {
+          imageBlob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
+        }
       }
-      const { bytes, mimeType } = decodeBase64Image(rawBase64);
-      imageBlob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
       threshold = clamp(parseNumber(body.threshold, DEFAULT_THRESHOLD), 0.1, 0.95);
       limit = Math.round(clamp(parseNumber(body.limit, DEFAULT_LIMIT), 1, MAX_LIMIT));
       album = typeof body.album === 'string' ? body.album.trim() : '';
-      accessKey = typeof (body.access_key || body.key) === 'string' ? (body.access_key || body.key)!.trim() : '';
+      accessKey =
+        typeof (body.access_key || body.key) === 'string'
+          ? (body.access_key || body.key)!.trim()
+          : '';
       passcode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+      bibQuery = normalizeBibNumber(body.bib);
     } else {
       return jsonResponse(
         {
@@ -265,19 +279,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   } catch {
     return jsonResponse(
-      { error: 'Không thể đọc dữ liệu ảnh gửi lên. Vui lòng thử lại.', code: 'INVALID_PAYLOAD' },
+      { error: 'Không thể đọc dữ liệu tìm kiếm gửi lên. Vui lòng thử lại.', code: 'INVALID_PAYLOAD' },
       400
     );
   }
 
-  if (!imageBlob || imageBlob.size === 0) {
-    return jsonResponse(
-      { error: 'Ảnh tải lên bị rỗng. Vui lòng chọn lại ảnh.', code: 'EMPTY_IMAGE' },
-      400
-    );
-  }
-
-  if (imageBlob.size > MAX_IMAGE_BYTES) {
+  if (imageBlob && imageBlob.size > MAX_IMAGE_BYTES) {
     return jsonResponse(
       { error: 'Ảnh vượt quá dung lượng tối đa 10MB.', code: 'IMAGE_TOO_LARGE' },
       413
@@ -290,6 +297,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     getAlbumAccessMap(env.ADMIN_DB),
     getAuthenticatedUser(request, env).catch(() => null),
   ]);
+
+  const activeBibQuery = appSettings.enable_bib_search ? bibQuery : '';
+
+  if (!imageBlob && !activeBibQuery) {
+    return jsonResponse(
+      {
+        error: appSettings.enable_bib_search
+          ? 'Vui lòng chụp/chọn ảnh khuôn mặt hoặc nhập số BIB để tìm kiếm.'
+          : 'Vui lòng chọn hoặc chụp một ảnh khuôn mặt hợp lệ.',
+        code: 'MISSING_IMAGE',
+      },
+      400
+    );
+  }
+
+  if (imageBlob && (!pineconeHost || !pineconeApiKey || !aiEmbedApiUrl)) {
+    return jsonResponse(
+      {
+        error:
+          'Hệ thống chưa được cấu hình đủ biến môi trường (PINECONE_INDEX_HOST, PINECONE_API_KEY, AI_EMBED_API_URL).',
+        code: 'MISSING_ENV',
+      },
+      500
+    );
+  }
 
   if (isAllAlbumsRequest) {
     if (!appSettings.allow_all_albums) {
@@ -357,181 +389,251 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   }
 
-  // 1. Gọi AI Embedding Service lấy vector khuôn mặt 512 chiều
-  const embedEndpoint = resolveEmbedEndpoint(aiEmbedApiUrl);
-  const aiFormData = new FormData();
-  aiFormData.append('file', imageBlob, imageFilename);
+  const dedupedByFileId = new Map<string, SearchResultItem>();
+  let truncatedByPinecone = false;
 
-  const aiHeaders: Record<string, string> = {};
-  if (env.AI_EMBED_API_KEY?.trim()) {
-    aiHeaders['X-API-Key'] = env.AI_EMBED_API_KEY.trim();
-  }
+  // Nhánh A: Tìm theo Số BIB trên Cloudflare D1 (siêu nhanh <30ms, miễn phí 0đ)
+  const runBibSearch = async () => {
+    if (!activeBibQuery || !env.ADMIN_DB) return;
+    const candidates = buildBibCandidates(activeBibQuery);
+    if (candidates.length === 0) return;
 
-  let embedding: number[];
-  try {
-    const aiRes = await fetchWithTimeout(
-      embedEndpoint,
-      {
-        method: 'POST',
-        headers: aiHeaders,
-        body: aiFormData,
-      },
-      AI_TIMEOUT_MS
-    );
+    const placeholders = candidates.map(() => '?').join(', ');
+    let sql: string;
+    const binds: unknown[] = [...candidates];
 
-    const aiJson = (await aiRes.json().catch(() => ({}))) as EmbedApiResponse;
+    if (!isAllAlbumsRequest) {
+      const meta = accessMap.get(album);
+      if (!meta) return;
+      sql = `
+        SELECT pb.drive_file_id, pb.bib_number, pb.thumbnail_url, pb.taken_at,
+               a.album_name, a.display_name
+        FROM photo_bibs pb
+        JOIN albums a ON a.id = pb.album_id
+        WHERE pb.album_id = ? AND pb.bib_number IN (${placeholders})
+        LIMIT ?
+      `;
+      binds.unshift(meta.id);
+      binds.push(limit);
+    } else {
+      sql = `
+        SELECT pb.drive_file_id, pb.bib_number, pb.thumbnail_url, pb.taken_at,
+               a.album_name, a.display_name
+        FROM photo_bibs pb
+        JOIN albums a ON a.id = pb.album_id
+        WHERE (a.visibility IS NULL OR a.visibility = 'public')
+          AND pb.bib_number IN (${placeholders})
+        LIMIT ?
+      `;
+      binds.push(limit);
+    }
 
-    if (!aiRes.ok) {
-      if (aiRes.status === 422 || aiRes.status === 400) {
+    const bibRows = await env.ADMIN_DB.prepare(sql)
+      .bind(...binds)
+      .all<{
+        drive_file_id: string;
+        bib_number: string;
+        thumbnail_url: string;
+        taken_at: string | null;
+        album_name: string;
+        display_name: string;
+      }>();
+
+    for (const row of bibRows.results || []) {
+      const thumb =
+        row.thumbnail_url?.trim() || `https://lh3.googleusercontent.com/d/${row.drive_file_id}=w600`;
+      const label = (row.display_name || '').trim() || row.album_name || 'Chưa phân loại';
+      const existing = dedupedByFileId.get(row.drive_file_id);
+      if (existing) {
+        existing.match_type = existing.match_type === 'face' ? 'both' : existing.match_type;
+        existing.matched_bib = row.bib_number;
+      } else {
+        dedupedByFileId.set(row.drive_file_id, {
+          drive_file_id: row.drive_file_id,
+          thumbnail_url: thumb,
+          score: 1,
+          taken_at: row.taken_at && row.taken_at.trim() !== '' ? row.taken_at.trim() : null,
+          album_name: label,
+          match_type: 'bib',
+          matched_bib: row.bib_number,
+        });
+      }
+    }
+  };
+
+  // Nhánh B: Tìm theo Khuôn mặt (Modal AI Embedding -> Pinecone Serverless)
+  if (imageBlob) {
+    const embedEndpoint = resolveEmbedEndpoint(aiEmbedApiUrl);
+    const aiFormData = new FormData();
+    aiFormData.append('file', imageBlob, imageFilename);
+
+    const aiHeaders: Record<string, string> = {};
+    if (env.AI_EMBED_API_KEY?.trim()) {
+      aiHeaders['X-API-Key'] = env.AI_EMBED_API_KEY.trim();
+    }
+
+    let embedding: number[];
+    try {
+      const aiRes = await fetchWithTimeout(
+        embedEndpoint,
+        {
+          method: 'POST',
+          headers: aiHeaders,
+          body: aiFormData,
+        },
+        AI_TIMEOUT_MS
+      );
+
+      const aiJson = (await aiRes.json().catch(() => ({}))) as EmbedApiResponse;
+
+      if (!aiRes.ok) {
+        if (aiRes.status === 422 || aiRes.status === 400) {
+          return jsonResponse(
+            {
+              error:
+                aiJson.detail ||
+                aiJson.error ||
+                'Không phát hiện thấy khuôn mặt rõ nét trong ảnh. Hãy thử chụp gần hơn, đủ sáng và bỏ kính râm.',
+              code: 'NO_FACE_DETECTED',
+            },
+            422
+          );
+        }
+
         return jsonResponse(
           {
             error:
-              aiJson.detail ||
-              aiJson.error ||
-              'Không phát hiện thấy khuôn mặt rõ nét trong ảnh. Hãy thử chụp gần hơn, đủ sáng và bỏ kính râm.',
-            code: 'NO_FACE_DETECTED',
+              'Dịch vụ AI nhận diện đang khởi động hoặc tạm bận. Vui lòng đợi vài giây rồi thử lại.',
+            code: 'AI_SERVICE_ERROR',
+            upstream_status: aiRes.status,
           },
-          422
+          502
         );
       }
 
+      if (!Array.isArray(aiJson.embedding) || aiJson.embedding.length !== 512) {
+        return jsonResponse(
+          {
+            error: 'Dịch vụ AI trả về vector khuôn mặt không hợp lệ.',
+            code: 'INVALID_EMBEDDING',
+          },
+          502
+        );
+      }
+
+      embedding = aiJson.embedding;
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
       return jsonResponse(
         {
-          error:
-            'Dịch vụ AI nhận diện đang khởi động hoặc tạm bận. Vui lòng đợi vài giây rồi thử lại.',
-          code: 'AI_SERVICE_ERROR',
-          upstream_status: aiRes.status,
+          error: isAbort
+            ? 'Dịch vụ AI đang khởi động từ chế độ ngủ (cold start). Vui lòng bấm "Tìm lại" sau 5 giây.'
+            : 'Không thể kết nối tới dịch vụ AI trích xuất khuôn mặt.',
+          code: isAbort ? 'AI_TIMEOUT' : 'AI_UNREACHABLE',
         },
-        502
+        isAbort ? 504 : 502
       );
     }
 
-    if (!Array.isArray(aiJson.embedding) || aiJson.embedding.length !== 512) {
+    const overFetchLimit = Math.min(Math.max(limit * 2, 500), MAX_SINGLE_NAMESPACE_TOPK);
+
+    try {
+      let targetNamespaces: string[];
+
+      if (!isAllAlbumsRequest) {
+        targetNamespaces = [album];
+      } else {
+        const allActiveNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
+        targetNamespaces = allActiveNamespaces.filter((ns) => {
+          const meta = accessMap.get(ns);
+          return !meta || meta.visibility === 'public';
+        });
+      }
+
+      if (targetNamespaces.length > 0) {
+        const perNamespaceTopK =
+          targetNamespaces.length === 1
+            ? overFetchLimit
+            : Math.max(250, Math.ceil(overFetchLimit / Math.min(targetNamespaces.length, 4)));
+
+        const batches = await Promise.all(
+          targetNamespaces.map((ns) =>
+            queryPineconeNamespace(pineconeHost, pineconeApiKey, ns, embedding, perNamespaceTopK)
+          )
+        );
+
+        const allMatches = batches.flat();
+        truncatedByPinecone = batches.some(
+          (batch) =>
+            batch.length >= perNamespaceTopK &&
+            typeof batch[batch.length - 1]?.score === 'number' &&
+            (batch[batch.length - 1].score as number) >= threshold
+        );
+
+        for (const match of allMatches) {
+          const score = typeof match.score === 'number' ? match.score : 0;
+          if (score < threshold) continue;
+
+          const meta = match.metadata || {};
+          const driveFileId = meta.drive_file_id?.trim();
+          const thumbnailUrl = meta.thumbnail_url?.trim();
+          if (!driveFileId || !thumbnailUrl) continue;
+
+          const roundedScore = Math.round(score * 10000) / 10000;
+          const existing = dedupedByFileId.get(driveFileId);
+          const takenAt =
+            meta.taken_at && meta.taken_at.trim() !== '' ? meta.taken_at.trim() : null;
+          const rawAlbumName = meta.album_name?.trim() || 'Chưa phân loại';
+          const displayLabel = accessMap.get(rawAlbumName)?.display_name || rawAlbumName;
+
+          if (!existing || roundedScore > existing.score) {
+            dedupedByFileId.set(driveFileId, {
+              drive_file_id: driveFileId,
+              thumbnail_url: thumbnailUrl,
+              score: roundedScore,
+              taken_at: takenAt,
+              album_name: displayLabel,
+              match_type: 'face',
+            });
+          }
+        }
+      }
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
       return jsonResponse(
         {
-          error: 'Dịch vụ AI trả về vector khuôn mặt không hợp lệ.',
-          code: 'INVALID_EMBEDDING',
+          error: isAbort
+            ? 'Truy vấn kho ảnh Pinecone bị quá thời gian. Vui lòng thử lại.'
+            : 'Không thể tìm kiếm trong Pinecone. Hãy kiểm tra PINECONE_INDEX_HOST và PINECONE_API_KEY.',
+          code: isAbort ? 'PINECONE_TIMEOUT' : 'PINECONE_ERROR',
         },
-        502
+        isAbort ? 504 : 502
       );
     }
-
-    embedding = aiJson.embedding;
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
-    return jsonResponse(
-      {
-        error: isAbort
-          ? 'Dịch vụ AI đang khởi động từ chế độ ngủ (cold start). Vui lòng bấm "Tìm lại" sau 5 giây.'
-          : 'Không thể kết nối tới dịch vụ AI trích xuất khuôn mặt.',
-        code: isAbort ? 'AI_TIMEOUT' : 'AI_UNREACHABLE',
-      },
-      isAbort ? 504 : 502
-    );
   }
 
-  // 2. Truy vấn Pinecone Serverless REST API bằng Cosine Similarity
-  const overFetchLimit = Math.min(Math.max(limit * 2, 500), MAX_SINGLE_NAMESPACE_TOPK);
+  // Gộp thêm kết quả khớp Số BIB (nếu có)
+  await runBibSearch();
 
-  try {
-    let targetNamespaces: string[];
+  // Sắp xếp: ưu tiên ảnh khớp CẢ MẶT + BIB -> sau đó theo độ khớp score giảm dần
+  const matchPriority = (t?: string) => (t === 'both' ? 2 : t === 'bib' ? 1 : 0);
+  const sortedAll = Array.from(dedupedByFileId.values()).sort((a, b) => {
+    const pDiff = matchPriority(b.match_type) - matchPriority(a.match_type);
+    if (pDiff !== 0) return pDiff;
+    return b.score - a.score;
+  });
 
-    if (!isAllAlbumsRequest) {
-      targetNamespaces = [album];
-    } else {
-      const allActiveNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
-      // Không bao giờ trộn ảnh của giải Nội bộ (unlisted) hoặc Riêng tư (private) vào kết quả "Tất cả giải chạy"
-      targetNamespaces = allActiveNamespaces.filter((ns) => {
-        const meta = accessMap.get(ns);
-        return !meta || meta.visibility === 'public';
-      });
-      if (targetNamespaces.length === 0) {
-        return jsonResponse({
-          count: 0,
-          total_matched: 0,
-          has_more: false,
-          limit,
-          threshold,
-          album: 'all',
-          results: [],
-        });
-      }
-    }
+  const totalMatched = sortedAll.length;
+  const results = sortedAll.slice(0, limit);
 
-    const perNamespaceTopK =
-      targetNamespaces.length === 1
-        ? overFetchLimit
-        : Math.max(250, Math.ceil(overFetchLimit / Math.min(targetNamespaces.length, 4)));
-
-    const batches = await Promise.all(
-      targetNamespaces.map((ns) =>
-        queryPineconeNamespace(pineconeHost, pineconeApiKey, ns, embedding, perNamespaceTopK)
-      )
-    );
-
-    const allMatches = batches.flat();
-
-    // 3. Lọc theo ngưỡng threshold + nhóm/loại bỏ trùng lặp theo drive_file_id
-    const dedupedByFileId = new Map<string, SearchResultItem>();
-
-    for (const match of allMatches) {
-      const score = typeof match.score === 'number' ? match.score : 0;
-      if (score < threshold) {
-        continue;
-      }
-
-      const meta = match.metadata || {};
-      const driveFileId = meta.drive_file_id?.trim();
-      const thumbnailUrl = meta.thumbnail_url?.trim();
-
-      if (!driveFileId || !thumbnailUrl) {
-        continue;
-      }
-
-      const roundedScore = Math.round(score * 10000) / 10000;
-      const existing = dedupedByFileId.get(driveFileId);
-      const takenAt = meta.taken_at && meta.taken_at.trim() !== '' ? meta.taken_at.trim() : null;
-
-      if (!existing || roundedScore > existing.score) {
-        dedupedByFileId.set(driveFileId, {
-          drive_file_id: driveFileId,
-          thumbnail_url: thumbnailUrl,
-          score: roundedScore,
-          taken_at: takenAt,
-          album_name: meta.album_name?.trim() || 'Chưa phân loại',
-        });
-      }
-    }
-
-    const sortedAll = Array.from(dedupedByFileId.values()).sort((a, b) => b.score - a.score);
-    const totalMatched = sortedAll.length;
-    const results = sortedAll.slice(0, limit);
-    const truncatedByPinecone = batches.some(
-      (batch) =>
-        batch.length >= perNamespaceTopK &&
-        typeof batch[batch.length - 1]?.score === 'number' &&
-        (batch[batch.length - 1].score as number) >= threshold
-    );
-
-    return jsonResponse({
-      count: results.length,
-      total_matched: totalMatched,
-      has_more: totalMatched > results.length || truncatedByPinecone,
-      limit,
-      threshold,
-      album: album || 'all',
-      results,
-    });
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
-    return jsonResponse(
-      {
-        error: isAbort
-          ? 'Truy vấn kho ảnh Pinecone bị quá thời gian. Vui lòng thử lại.'
-          : 'Không thể tìm kiếm trong Pinecone. Hãy kiểm tra PINECONE_INDEX_HOST và PINECONE_API_KEY.',
-        code: isAbort ? 'PINECONE_TIMEOUT' : 'PINECONE_ERROR',
-      },
-      isAbort ? 504 : 502
-    );
-  }
+  return jsonResponse({
+    count: results.length,
+    total_matched: totalMatched,
+    has_more: totalMatched > results.length || truncatedByPinecone,
+    limit,
+    threshold,
+    album: album || 'all',
+    bib: activeBibQuery || null,
+    results,
+  });
 };

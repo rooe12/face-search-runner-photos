@@ -9,6 +9,7 @@ import {
   AlbumVisibility,
   PrivateAlbumScope,
   generateAccessToken,
+  getAppSettings,
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
@@ -18,6 +19,9 @@ import { getWebhookSecret, requireAdmin } from '../../../lib/auth';
 interface AlbumRow {
   id: number;
   album_name: string;
+  display_name?: string;
+  event_date?: string;
+  is_pinned?: number;
   drive_folder_id: string;
   drive_url: string;
   status: string;
@@ -51,7 +55,7 @@ function canManageAlbum(
   return true;
 }
 
-// PATCH /api/admin/albums/:id -> Đổi chế độ hiển thị (Công khai / Link riêng + PIN / Riêng tư) không cần quét lại
+// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, chế độ hiển thị (không cần quét lại ảnh)
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
@@ -69,15 +73,18 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     return jsonResponse({ error: 'Không tìm thấy giải chạy.' }, 404);
   }
 
-  // Chỉ Super Admin hoặc chính người tạo giải mới được đổi chế độ hiển thị
+  // Chỉ Super Admin hoặc chính người tạo giải mới được đổi cài đặt giải
   if (auth.user.role !== 'super_admin' && album.created_by !== auth.user.username) {
     return jsonResponse(
-      { error: 'Chỉ Super Admin hoặc người tạo giải mới được thay đổi chế độ hiển thị.' },
+      { error: 'Chỉ Super Admin hoặc người tạo giải mới được thay đổi cài đặt giải chạy.' },
       403
     );
   }
 
   let body: {
+    display_name?: string;
+    event_date?: string;
+    is_pinned?: boolean;
     visibility?: AlbumVisibility;
     access_passcode?: string;
     private_scope?: PrivateAlbumScope;
@@ -88,6 +95,19 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   } catch {
     return jsonResponse({ error: 'Dữ liệu JSON không hợp lệ.' }, 400);
   }
+
+  const nextDisplayName =
+    body.display_name !== undefined
+      ? String(body.display_name).trim().slice(0, 120)
+      : (album.display_name || '').trim();
+
+  const nextEventDate =
+    body.event_date !== undefined
+      ? String(body.event_date).trim().slice(0, 10)
+      : (album.event_date || '').trim();
+
+  const nextIsPinned =
+    body.is_pinned !== undefined ? (body.is_pinned ? 1 : 0) : album.is_pinned ? 1 : 0;
 
   const nextVisibility =
     body.visibility !== undefined
@@ -115,7 +135,10 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   await env.ADMIN_DB!.prepare(
     `UPDATE albums
-     SET visibility = ?,
+     SET display_name = ?,
+         event_date = ?,
+         is_pinned = ?,
+         visibility = ?,
          access_token = ?,
          access_passcode = ?,
          private_scope = ?,
@@ -123,6 +146,9 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
      WHERE id = ?`
   )
     .bind(
+      nextDisplayName,
+      nextEventDate,
+      nextIsPinned,
       nextVisibility,
       nextToken,
       nextVisibility === 'unlisted' ? nextPasscode : '',
@@ -135,6 +161,9 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     ok: true,
     album_id: album.id,
     album_name: album.album_name,
+    display_name: nextDisplayName,
+    event_date: nextEventDate,
+    is_pinned: Boolean(nextIsPinned),
     visibility: nextVisibility,
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',
@@ -164,14 +193,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     return jsonResponse({ error: 'Bạn không có quyền thao tác với giải riêng tư này.' }, 403);
   }
 
-  let body: { source_id?: number } = {};
+  let body: { source_id?: number; rescan_bibs?: boolean } = {};
   try {
     if (request.headers.get('content-type')?.includes('application/json')) {
-      body = (await request.json()) as { source_id?: number };
+      body = (await request.json()) as { source_id?: number; rescan_bibs?: boolean };
     }
   } catch {
     body = {};
   }
+
+  const appSettings = await getAppSettings(env.ADMIN_DB);
+  const enableBibOcr = Boolean(body.rescan_bibs || appSettings.enable_bib_search);
 
   const modalWebhookUrl = env.MODAL_INDEX_WEBHOOK_URL?.trim();
   if (!modalWebhookUrl) {
@@ -215,12 +247,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     return jsonResponse({ error: 'Các nguồn Drive này đều đang trong quá trình quét.' }, 409);
   }
 
-  const prevFiles = await env.ADMIN_DB!.prepare(
-    'SELECT drive_file_id FROM indexed_files WHERE album_id = ?'
-  )
-    .bind(album.id)
-    .all<{ drive_file_id: string }>();
-  const skipFileIds = (prevFiles.results || []).map((r) => r.drive_file_id);
+  let skipFileIds: string[] = [];
+  if (!body.rescan_bibs) {
+    const prevFiles = await env.ADMIN_DB!.prepare(
+      'SELECT drive_file_id FROM indexed_files WHERE album_id = ?'
+    )
+      .bind(album.id)
+      .all<{ drive_file_id: string }>();
+    skipFileIds = (prevFiles.results || []).map((r) => r.drive_file_id);
+  }
 
   const origin = resolveCallbackOrigin(request, env);
   const callbackUrl = `${origin}/api/admin/webhook/progress`;
@@ -252,6 +287,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
           source_label: src.source_label,
           auto_resolve_name: false,
           auto_resolve_source_label: !src.source_label || src.source_label.startsWith('Nguồn Drive #'),
+          enable_bib_ocr: enableBibOcr,
           drive_folder_id: src.drive_folder_id,
           skip_file_ids: skipFileIds,
           pinecone_host: pineconeHost,
@@ -378,6 +414,9 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
 
     await env.ADMIN_DB!.batch([
       env.ADMIN_DB!.prepare(
+        'DELETE FROM photo_bibs WHERE album_id = ? AND source_id = ?'
+      ).bind(album.id, sourceId),
+      env.ADMIN_DB!.prepare(
         'DELETE FROM indexed_files WHERE album_id = ? AND source_id = ?'
       ).bind(album.id, sourceId),
       env.ADMIN_DB!.prepare('DELETE FROM album_sources WHERE id = ? AND album_id = ?').bind(
@@ -415,6 +454,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   }
 
   await env.ADMIN_DB!.batch([
+    env.ADMIN_DB!.prepare('DELETE FROM photo_bibs WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM indexed_files WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM album_sources WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM albums WHERE id = ?').bind(album.id),

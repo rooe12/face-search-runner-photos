@@ -10,10 +10,13 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Hash,
   KeyRound,
   Link2,
   Lock,
+  Pin,
   ScanFace,
+  Search,
   SearchX,
   Shield,
   SlidersHorizontal,
@@ -60,6 +63,8 @@ export default function App() {
   const toast = useToast();
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [allowAllAlbums, setAllowAllAlbums] = useState<boolean>(false);
+  const [enableBibSearch, setEnableBibSearch] = useState<boolean>(false);
+  const [bibNumber, setBibNumber] = useState<string>('');
   const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
   const [selectedAlbum, setSelectedAlbum] = useState<string>('');
   const [viewer, setViewer] = useState<ViewerInfo | null>(null);
@@ -105,12 +110,16 @@ export default function App() {
     if (urlKey) apiParams.set('key', urlKey);
     const endpoint = apiParams.toString() ? `/api/albums?${apiParams.toString()}` : '/api/albums';
 
+    // Làm nóng AI Modal.com âm thầm ngay khi VĐV mở trang (giảm độ trễ cold start)
+    fetch('/api/warmup', { method: 'GET' }).catch(() => {});
+
     fetch(endpoint, { cache: 'no-store', credentials: 'include' })
       .then((res) => (res.ok ? (res.json() as Promise<AlbumsResponse>) : null))
       .then((data) => {
         if (!active || !data) return;
         const baseList = Array.isArray(data.albums) ? data.albums : [];
         const allowAll = Boolean(data.settings?.allow_all_albums);
+        const allowBib = Boolean(data.settings?.enable_bib_search);
         const unlocked = data.unlocked_album ?? null;
 
         setViewer(data.viewer ?? null);
@@ -118,6 +127,7 @@ export default function App() {
         setLinkError(data.link_error ?? null);
         setLinkErrorCode(data.link_error_code ?? null);
         setAllowAllAlbums(allowAll);
+        setEnableBibSearch(allowBib);
 
         const mergedList =
           unlocked && !baseList.some((a) => a.name === unlocked.name)
@@ -168,11 +178,25 @@ export default function App() {
 
   const executeSearch = useCallback(
     async (
-      targetSelfie: PreparedSelfie,
+      targetSelfie: PreparedSelfie | null,
       targetAlbum: string,
       targetThreshold: number,
-      overridePasscode?: string
+      overridePasscode?: string,
+      overrideBib?: string
     ) => {
+      const cleanBib = enableBibSearch
+        ? (overrideBib ?? bibNumber).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+        : '';
+
+      if (!targetSelfie && !cleanBib) {
+        toast.info(
+          enableBibSearch
+            ? 'Hãy chụp/chọn ảnh selfie hoặc nhập số BIB để tìm kiếm.'
+            : 'Hãy chụp hoặc chọn ảnh selfie của bạn.'
+        );
+        return;
+      }
+
       if (!allowAllAlbums && (!targetAlbum || targetAlbum === 'all')) {
         const msg = 'Vui lòng chọn một giải chạy cụ thể trước khi tìm ảnh.';
         setErrorMessage(msg);
@@ -206,13 +230,20 @@ export default function App() {
       abortRef.current = controller;
 
       setErrorMessage(null);
-      setSearchStage('embedding');
-      stageTimerRef.current = window.setTimeout(() => {
-        setSearchStage((curr) => (curr === 'embedding' ? 'matching' : curr));
-      }, 1400);
+      setSearchStage(targetSelfie ? 'embedding' : 'matching');
+      if (targetSelfie) {
+        stageTimerRef.current = window.setTimeout(() => {
+          setSearchStage((curr) => (curr === 'embedding' ? 'matching' : curr));
+        }, 1400);
+      }
 
       const formData = new FormData();
-      formData.append('image', targetSelfie.file, targetSelfie.file.name);
+      if (targetSelfie) {
+        formData.append('image', targetSelfie.file, targetSelfie.file.name);
+      }
+      if (cleanBib) {
+        formData.append('bib', cleanBib);
+      }
       formData.append('threshold', String(targetThreshold));
       formData.append('limit', String(MAX_SEARCH_LIMIT));
       if (targetAlbum && targetAlbum !== 'all') {
@@ -262,7 +293,11 @@ export default function App() {
         if (list.length > 0) {
           toast.success(`Tìm thấy ${list.length} ảnh chạy bộ của bạn!`);
         } else {
-          toast.info(`Chưa tìm thấy ảnh khớp ở mức ${targetThreshold.toFixed(2)}.`);
+          toast.info(
+            cleanBib && !targetSelfie
+              ? `Chưa tìm thấy ảnh nào gắn BIB #${cleanBib}.`
+              : `Chưa tìm thấy ảnh khớp ở mức ${targetThreshold.toFixed(2)}.`
+          );
         }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -278,7 +313,7 @@ export default function App() {
         setSearchStage('idle');
       }
     },
-    [allowAllAlbums, unlockedAlbum, accessKey, passcode, toast]
+    [allowAllAlbums, enableBibSearch, bibNumber, unlockedAlbum, accessKey, passcode, toast]
   );
 
   const handleSelectFile = useCallback(
@@ -313,6 +348,14 @@ export default function App() {
     lastQueryParamsRef.current = null;
   }, []);
 
+  const getAlbumDisplayName = useCallback(
+    (albumName: string) => {
+      const found = albums.find((a) => a.name === albumName);
+      return found?.display_name || albumName;
+    },
+    [albums]
+  );
+
   const handleSelectAlbum = useCallback(
     (nextAlbum: string, fromMobileTab = false) => {
       setSelectedAlbum(nextAlbum);
@@ -321,14 +364,16 @@ export default function App() {
       if (fromMobileTab) {
         setMobileTab('search');
         toast.info(
-          nextAlbum === 'all' ? 'Đang chọn: Tất cả giải chạy' : `Đã chọn giải: ${nextAlbum}`
+          nextAlbum === 'all'
+            ? 'Đang chọn: Tất cả giải chạy'
+            : `Đã chọn giải: ${getAlbumDisplayName(nextAlbum)}`
         );
       }
-      if (selfie) {
+      if (selfie || (enableBibSearch && bibNumber.trim())) {
         executeSearch(selfie, nextAlbum, threshold);
       }
     },
-    [selfie, threshold, executeSearch, toast]
+    [selfie, enableBibSearch, bibNumber, threshold, executeSearch, getAlbumDisplayName, toast]
   );
 
   const sortedResults = useMemo(() => {
@@ -338,7 +383,12 @@ export default function App() {
     } else if (sortMode === 'time_desc') {
       copy.sort((a, b) => (b.taken_at || '').localeCompare(a.taken_at || ''));
     } else {
-      copy.sort((a, b) => b.score - a.score);
+      const rank = (t?: string) => (t === 'both' ? 2 : t === 'bib' ? 1 : 0);
+      copy.sort((a, b) => {
+        const diff = rank(b.match_type) - rank(a.match_type);
+        if (diff !== 0) return diff;
+        return b.score - a.score;
+      });
     }
     return copy;
   }, [results, sortMode]);
@@ -406,7 +456,50 @@ export default function App() {
   const selectedAlbumLabel =
     selectedAlbum === 'all'
       ? 'Tất cả giải chạy'
-      : selectedAlbum || (albumsLoaded ? 'Chọn giải chạy' : 'Đang tải giải...');
+      : selectedAlbum
+        ? getAlbumDisplayName(selectedAlbum)
+        : albumsLoaded
+          ? 'Chọn giải chạy'
+          : 'Đang tải giải...';
+
+  const renderBibSearchBox = () => {
+    if (!enableBibSearch) return null;
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          executeSearch(selfie, selectedAlbum, threshold, undefined, bibNumber);
+        }}
+        className="space-y-1.5 rounded-2xl border border-[#E8E6DF] bg-[#FAF9F6] p-3"
+      >
+        <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
+          <Hash className="h-3.5 w-3.5 text-[#E94E24]" />
+          <span>Tìm thêm bằng Số BIB</span>
+        </label>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            maxLength={12}
+            value={bibNumber}
+            onChange={(e) => setBibNumber(e.target.value.toUpperCase())}
+            placeholder="VD: 1234 hoặc A0888"
+            className="min-w-0 flex-1 rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#111418] focus:border-[#E94E24] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={isSearching || (!bibNumber.trim() && !selfie)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[#111418] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#262B33] disabled:opacity-45"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>Tìm</span>
+          </button>
+        </div>
+        <p className="text-[10px] leading-snug text-[#5A6270]">
+          Tìm riêng theo số BIB hoặc kết hợp cùng ảnh selfie để không sót ảnh đeo kính/ngược sáng.
+        </p>
+      </form>
+    );
+  };
 
   // Khối chọn giải chạy + thanh trượt độ chính xác dùng chung
   const renderThresholdControl = () => (
@@ -820,14 +913,16 @@ export default function App() {
                       }`}
                     >
                       <div className="min-w-0 pr-2">
-                        <p className="truncate text-xs font-extrabold text-[#111418]">
-                          {alb.name}
+                        <p className="flex items-center gap-1 truncate text-xs font-extrabold text-[#111418]">
+                          {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
+                          <span className="truncate">{alb.display_name || alb.name}</span>
                         </p>
-                        {typeof alb.count === 'number' && (
-                          <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
-                            {alb.count.toLocaleString('vi-VN')} khuôn mặt
-                          </p>
-                        )}
+                        <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                          {alb.event_date ? `${alb.event_date} • ` : ''}
+                          {typeof alb.count === 'number'
+                            ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt`
+                            : ''}
+                        </p>
                       </div>
                       <span
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
@@ -876,8 +971,12 @@ export default function App() {
               compact={true}
               onSelectFile={handleSelectFile}
               onClear={handleClearSelfie}
-              onRetrySearch={() => selfie && executeSearch(selfie, selectedAlbum, threshold)}
+              onRetrySearch={() =>
+                (selfie || bibNumber.trim()) && executeSearch(selfie, selectedAlbum, threshold)
+              }
             />
+
+            {renderBibSearchBox()}
 
             {/* Chọn giải chạy trên Desktop Sidebar */}
             <div className="space-y-2">
@@ -923,14 +1022,22 @@ export default function App() {
                           : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        {alb.visibility === 'private' && (
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                      <span className="min-w-0">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
+                          {alb.visibility === 'private' && (
+                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                          )}
+                          {alb.visibility === 'unlisted' && (
+                            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                          )}
+                          <span className="truncate">{alb.display_name || alb.name}</span>
+                        </span>
+                        {alb.event_date && (
+                          <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                            {alb.event_date}
+                          </span>
                         )}
-                        {alb.visibility === 'unlisted' && (
-                          <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
-                        )}
-                        <span className="truncate">{alb.name}</span>
                       </span>
                       {typeof alb.count === 'number' && (
                         <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
@@ -986,8 +1093,12 @@ export default function App() {
                 isSearching={isSearching}
                 onSelectFile={handleSelectFile}
                 onClear={handleClearSelfie}
-                onRetrySearch={() => selfie && executeSearch(selfie, selectedAlbum, threshold)}
+                onRetrySearch={() =>
+                  (selfie || bibNumber.trim()) && executeSearch(selfie, selectedAlbum, threshold)
+                }
               />
+
+              {renderBibSearchBox()}
 
               {/* Thanh mở nhanh Bộ lọc trên Mobile */}
               <div className="rounded-2xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
@@ -1024,7 +1135,8 @@ export default function App() {
                         {allowAllAlbums && <option value="all">Tất cả giải chạy</option>}
                         {albums.map((a) => (
                           <option key={a.name} value={a.name}>
-                            {a.name}
+                            {a.is_pinned ? '📌 ' : ''}
+                            {a.display_name || a.name}
                             {typeof a.count === 'number' ? ` (${a.count} mặt)` : ''}
                           </option>
                         ))}
@@ -1089,19 +1201,21 @@ export default function App() {
                   >
                     <div className="min-w-0 pr-3">
                       <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#111418]">
+                        {alb.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />}
                         {alb.visibility === 'private' && (
                           <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
                         )}
                         {alb.visibility === 'unlisted' && (
                           <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
                         )}
-                        <span className="truncate">{alb.name}</span>
+                        <span className="truncate">{alb.display_name || alb.name}</span>
                       </p>
-                      {typeof alb.count === 'number' && (
-                        <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
-                          {alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục
-                        </p>
-                      )}
+                      <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
+                        {alb.event_date ? `${alb.event_date} • ` : ''}
+                        {typeof alb.count === 'number'
+                          ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục`
+                          : ''}
+                      </p>
                     </div>
                     <span
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${

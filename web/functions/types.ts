@@ -33,6 +33,8 @@ export interface SearchResultItem {
   score: number;
   taken_at: string | null;
   album_name: string;
+  match_type?: 'face' | 'bib' | 'both';
+  matched_bib?: string;
 }
 
 export const PINECONE_API_VERSION = '2024-07';

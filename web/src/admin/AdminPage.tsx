@@ -2,15 +2,16 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import {
   AlertCircle,
   ArrowLeft,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   Database,
   ExternalLink,
-  Eye,
   FolderPlus,
   Globe,
+  Hash,
   Images,
   KeyRound,
   LayoutDashboard,
@@ -18,10 +19,13 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Pin,
   Plus,
+  QrCode,
   RefreshCw,
   ScanFace,
   Search,
+  Settings2,
   Shield,
   SlidersHorizontal,
   Trash2,
@@ -33,6 +37,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
+import { QrPosterModal } from './QrPosterModal';
 import {
   AdminAlbum,
   AdminAlbumSource,
@@ -42,6 +47,7 @@ import {
   AdminRole,
   AdminUser,
   AlbumVisibility,
+  PineconeQuotaInfo,
   PrivateAlbumScope,
 } from './types';
 
@@ -188,16 +194,24 @@ export function AdminPage() {
 
   const [appSettings, setAppSettings] = useState<AdminAppSettings>({
     allow_all_albums: false,
+    enable_bib_search: false,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [pineconeQuota, setPineconeQuota] = useState<PineconeQuotaInfo | null>(null);
+  const [qrAlbum, setQrAlbum] = useState<AdminAlbum | null>(null);
 
-  // Chế độ hiển thị khi tạo giải mới
+  // Thông tin bổ sung & chế độ hiển thị khi tạo giải mới
+  const [newEventDate, setNewEventDate] = useState('');
+  const [newIsPinned, setNewIsPinned] = useState(false);
   const [newVisibility, setNewVisibility] = useState<AlbumVisibility>('public');
   const [newAccessPasscode, setNewAccessPasscode] = useState('');
   const [newPrivateScope, setNewPrivateScope] = useState<PrivateAlbumScope>('all_accounts');
 
-  // Modal đổi chế độ hiển thị cho giải đã có
+  // Modal cài đặt giải chạy (tên hiển thị, ngày, ghim, chế độ hiển thị)
   const [editingVisAlbum, setEditingVisAlbum] = useState<AdminAlbum | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editEventDate, setEditEventDate] = useState('');
+  const [editIsPinned, setEditIsPinned] = useState(false);
   const [editVis, setEditVis] = useState<AlbumVisibility>('public');
   const [editPasscode, setEditPasscode] = useState('');
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
@@ -232,8 +246,14 @@ export function AdminPage() {
     async (silent = false) => {
       if (!silent) setAlbumsLoading(true);
       try {
-        const data = await apiFetch<{ albums: AdminAlbum[] }>('/api/admin/albums');
+        const data = await apiFetch<{
+          albums: AdminAlbum[];
+          pinecone_quota?: PineconeQuotaInfo;
+        }>('/api/admin/albums');
         setAlbums(data.albums || []);
+        if (data.pinecone_quota) {
+          setPineconeQuota(data.pinecone_quota);
+        }
       } catch (err) {
         if (!silent) {
           toast.error(err instanceof Error ? err.message : 'Không tải được danh sách giải chạy.');
@@ -254,24 +274,32 @@ export function AdminPage() {
     }
   }, []);
 
-  const handleToggleAllowAllAlbums = async () => {
+  const handleToggleSetting = async (key: 'allow_all_albums' | 'enable_bib_search') => {
     if (!user || user.role !== 'super_admin' || settingsSaving) return;
-    const nextValue = !appSettings.allow_all_albums;
+    const nextValue = !appSettings[key];
     setSettingsSaving(true);
     try {
       const res = await apiFetch<{ ok: boolean; settings: AdminAppSettings }>(
         '/api/admin/settings',
         {
           method: 'PATCH',
-          body: JSON.stringify({ allow_all_albums: nextValue }),
+          body: JSON.stringify({ [key]: nextValue }),
         }
       );
       setAppSettings(res.settings);
-      toast.success(
-        res.settings.allow_all_albums
-          ? 'Đã BẬT tùy chọn "Tất cả giải chạy" trên trang tìm ảnh.'
-          : 'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy" — VĐV sẽ chọn từng giải cụ thể.'
-      );
+      if (key === 'allow_all_albums') {
+        toast.success(
+          res.settings.allow_all_albums
+            ? 'Đã BẬT tùy chọn "Tất cả giải chạy" trên trang tìm ảnh.'
+            : 'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy" — VĐV sẽ chọn từng giải cụ thể.'
+        );
+      } else {
+        toast.success(
+          res.settings.enable_bib_search
+            ? 'Đã BẬT tìm kiếm bổ sung bằng Số BIB (OCR sẽ tự chạy khi quét ảnh mới hoặc bấm "Quét BIB").'
+            : 'Đã TẮT tìm kiếm bằng Số BIB trên trang chủ và bỏ qua bước OCR khi quét.'
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không cập nhật được cài đặt.');
     } finally {
@@ -382,6 +410,12 @@ export function AdminPage() {
         if (albumName.trim()) {
           payload.album_name = albumName.trim();
         }
+        if (newEventDate) {
+          payload.event_date = newEventDate;
+        }
+        if (newIsPinned) {
+          payload.is_pinned = true;
+        }
         payload.visibility = newVisibility;
         if (newVisibility === 'unlisted' && newAccessPasscode.trim()) {
           payload.access_passcode = newAccessPasscode.trim();
@@ -407,6 +441,8 @@ export function AdminPage() {
       setDriveUrlsInput('');
       setAlbumName('');
       setSourceLabel('');
+      setNewEventDate('');
+      setNewIsPinned(false);
       setNewAccessPasscode('');
       setExpandedAlbumIds((prev) => new Set(prev).add(res.album.id));
       toast.success(
@@ -446,6 +482,9 @@ export function AdminPage() {
 
   const handleOpenVisibilityModal = (album: AdminAlbum) => {
     setEditingVisAlbum(album);
+    setEditDisplayName(album.display_name || album.album_name);
+    setEditEventDate(album.event_date || '');
+    setEditIsPinned(Boolean(album.is_pinned));
     setEditVis(album.visibility || 'public');
     setEditPasscode(album.access_passcode || '');
     setEditScope(album.private_scope || 'all_accounts');
@@ -457,6 +496,9 @@ export function AdminPage() {
     try {
       const res = await apiFetch<{
         ok: boolean;
+        display_name: string;
+        event_date: string;
+        is_pinned: boolean;
         visibility: AlbumVisibility;
         access_token: string;
         access_passcode: string;
@@ -464,6 +506,9 @@ export function AdminPage() {
       }>(`/api/admin/albums/${editingVisAlbum.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          display_name: editDisplayName.trim(),
+          event_date: editEventDate.trim(),
+          is_pinned: editIsPinned,
           visibility: editVis,
           access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
           private_scope: editScope,
@@ -473,6 +518,9 @@ export function AdminPage() {
 
       const updated: AdminAlbum = {
         ...editingVisAlbum,
+        display_name: res.display_name,
+        event_date: res.event_date,
+        is_pinned: res.is_pinned,
         visibility: res.visibility,
         access_token: res.access_token,
         access_passcode: res.access_passcode,
@@ -485,12 +533,44 @@ export function AdminPage() {
         toast.success('Đã tạo link bí mật mới — link cũ đã bị vô hiệu hóa.');
       } else {
         setEditingVisAlbum(null);
-        toast.success(`Đã cập nhật chế độ hiển thị cho giải "${updated.album_name}".`);
+        toast.success(
+          `Đã lưu cài đặt cho giải "${updated.display_name || updated.album_name}".`
+        );
+        await loadAlbums(true);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Không cập nhật được chế độ hiển thị.');
+      toast.error(err instanceof Error ? err.message : 'Không cập nhật được cài đặt giải chạy.');
     } finally {
       setVisSaving(false);
+    }
+  };
+
+  const handleRescanBibs = async (album: AdminAlbum) => {
+    if (
+      !window.confirm(
+        `Quét nhận diện Số BIB (OCR) cho toàn bộ ảnh của giải "${album.display_name || album.album_name}"? Quá trình chạy nền trên Modal và không tạo trùng ảnh.`
+      )
+    ) {
+      return;
+    }
+    const key = `bib-${album.id}`;
+    setBusyKey(key);
+    try {
+      const res = await apiFetch<{ ok: boolean; triggered_sources: number }>(
+        `/api/admin/albums/${album.id}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ rescan_bibs: true }),
+        }
+      );
+      toast.success(
+        `Đã kích hoạt quét OCR Số BIB cho ${res.triggered_sources} nguồn Drive của giải "${album.display_name || album.album_name}"!`
+      );
+      await loadAlbums(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể kích hoạt quét Số BIB.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -947,11 +1027,13 @@ export function AdminPage() {
   };
 
   const renderDisplaySettingsCard = () => {
-    const enabled = appSettings.allow_all_albums;
+    const allowAll = appSettings.allow_all_albums;
+    const allowBib = appSettings.enable_bib_search;
     const isSuperAdmin = user.role === 'super_admin';
     return (
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="divide-y divide-[#E8E6DF] rounded-2xl border border-[#E8E6DF] bg-white px-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:px-5">
+        {/* Công tắc 1: Tùy chọn "Tất cả giải chạy" */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-[#E94E24]" />
@@ -960,38 +1042,136 @@ export function AdminPage() {
               </h2>
               <span
                 className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  enabled
+                  allowAll
                     ? 'bg-[#E8F7F0] text-[#0D9459]'
                     : 'bg-[#F1EFE9] text-[#5A6270]'
                 }`}
               >
-                {enabled ? 'Đang hiển thị (Bật)' : 'Đang ẩn (Tắt)'}
+                {allowAll ? 'Đang hiển thị (Bật)' : 'Đang ẩn (Tắt)'}
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[#5A6270]">
-              Khi <strong>Tắt (mặc định)</strong>, nút chọn &ldquo;Tất cả giải chạy&rdquo; sẽ bị ẩn
-              và VĐV chọn trực tiếp từng giải để tìm nhanh hơn, chính xác hơn (tối đa 500 ảnh/lần).
-              {!isSuperAdmin && ' (Chỉ Super Admin có quyền thay đổi cài đặt này.)'}
+              Khi <strong>Tắt (mặc định)</strong>, VĐV chọn trực tiếp từng giải chạy để tìm nhanh và
+              chính xác hơn (tối đa 500 ảnh/lần).
             </p>
           </div>
 
           <button
             type="button"
             role="switch"
-            aria-checked={enabled}
+            aria-checked={allowAll}
             aria-label="Bật hoặc tắt tùy chọn Tất cả giải chạy"
             disabled={!isSuperAdmin || settingsSaving}
-            onClick={handleToggleAllowAllAlbums}
+            onClick={() => handleToggleSetting('allow_all_albums')}
             className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-              enabled ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
+              allowAll ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
             } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
           >
             <span
               className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                enabled ? 'translate-x-7' : 'translate-x-1'
+                allowAll ? 'translate-x-7' : 'translate-x-1'
               }`}
             />
           </button>
+        </div>
+
+        {/* Công tắc 2: Tìm kiếm bổ sung bằng Số BIB (OCR + Kết hợp khuôn mặt) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Hash className="h-4 w-4 text-[#E94E24]" />
+              <h2 className="text-sm font-extrabold text-[#111418]">
+                Tìm kiếm bổ sung bằng Số BIB (kết hợp khuôn mặt)
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  allowBib
+                    ? 'bg-[#E8F7F0] text-[#0D9459]'
+                    : 'bg-[#F1EFE9] text-[#5A6270]'
+                }`}
+              >
+                {allowBib ? 'Đang bật (OCR + Tìm BIB)' : 'Đang tắt'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#5A6270]">
+              Khi <strong>Bật</strong>, trang chủ hiện thêm ô nhập Số BIB (tìm riêng hoặc gộp cùng
+              selfie) và Modal sẽ tự chạy OCR đọc số áo khi quét giải mới (hoặc bấm nút{' '}
+              <strong>Quét BIB</strong> cho giải cũ).
+              {!isSuperAdmin && ' (Chỉ Super Admin được đổi cài đặt này.)'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allowBib}
+            aria-label="Bật hoặc tắt tìm kiếm bằng Số BIB"
+            disabled={!isSuperAdmin || settingsSaving}
+            onClick={() => handleToggleSetting('enable_bib_search')}
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
+              allowBib ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
+            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                allowBib ? 'translate-x-7' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      </section>
+    );
+  };
+
+  const renderPineconeQuotaCard = () => {
+    const totalVectors = pineconeQuota?.total_vectors ?? kpis.totalFaces;
+    const capacity = pineconeQuota?.estimated_capacity ?? 350_000;
+    const pct = Math.min(100, Math.round((totalVectors / capacity) * 1000) / 10);
+    const remaining = Math.max(0, capacity - totalVectors);
+    const totalBibs = pineconeQuota?.total_bibs ?? 0;
+
+    const barColor =
+      pct >= 90 ? 'bg-red-600' : pct >= 70 ? 'bg-amber-500' : 'bg-[#0D9459]';
+    const badgeClass =
+      pct >= 90
+        ? 'bg-red-100 text-red-700'
+        : pct >= 70
+          ? 'bg-amber-100 text-amber-900'
+          : 'bg-[#E8F7F0] text-[#0D9459]';
+    const statusText =
+      pct >= 90 ? 'Sắp đầy — nên dọn giải cũ' : pct >= 70 ? 'Đã dùng khá nhiều' : 'Rất rộng rãi (0đ)';
+
+    return (
+      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 text-[#E94E24]" />
+            <h2 className="text-sm font-extrabold text-[#111418]">
+              Đồng hồ hạn mức Pinecone Free (2 GB)
+            </h2>
+          </div>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badgeClass}`}>
+            {statusText} • {pct.toFixed(1)}%
+          </span>
+        </div>
+
+        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
+          <div
+            className={`h-full rounded-full transition-all ${barColor}`}
+            style={{ width: `${Math.max(pct, totalVectors > 0 ? 1.5 : 0)}%` }}
+          />
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6270]">
+          <span className="tabular-nums">
+            Đã dùng:{' '}
+            <strong className="text-[#111418]">{totalVectors.toLocaleString('vi-VN')}</strong> / ~
+            {capacity.toLocaleString('vi-VN')} vector khuôn mặt
+          </span>
+          <span className="tabular-nums">
+            Còn trống ~<strong className="text-[#0D9459]">{remaining.toLocaleString('vi-VN')}</strong>{' '}
+            mặt{totalBibs > 0 ? ` • ${totalBibs.toLocaleString('vi-VN')} thẻ BIB trên D1` : ''}
+          </span>
         </div>
       </section>
     );
@@ -1074,6 +1254,8 @@ export function AdminPage() {
               </p>
             </div>
           </div>
+
+          {renderPineconeQuotaCard()}
 
           {renderDisplaySettingsCard()}
 
@@ -1239,6 +1421,35 @@ export function AdminPage() {
                   />
                 </div>
               </div>
+
+              {addMode === 'new' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#111418]">
+                      <Calendar className="h-3.5 w-3.5 text-[#E94E24]" />
+                      Ngày diễn ra giải (tùy chọn — dùng sắp xếp giải mới nhất lên đầu)
+                    </label>
+                    <input
+                      type="date"
+                      value={newEventDate}
+                      onChange={(e) => setNewEventDate(e.target.value)}
+                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-end pb-1.5">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] hover:bg-white">
+                      <input
+                        type="checkbox"
+                        checked={newIsPinned}
+                        onChange={(e) => setNewIsPinned(e.target.checked)}
+                        className="h-4 w-4 accent-[#E94E24]"
+                      />
+                      <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
+                      <span>Ghim giải này lên đầu trang chủ</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               {addMode === 'new' && (
                 <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5 space-y-3">
@@ -1489,14 +1700,29 @@ export function AdminPage() {
                                 </span>
                                 <div>
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <p className="font-extrabold text-[#111418]">{alb.album_name}</p>
+                                    {alb.is_pinned && (
+                                      <span
+                                        title="Đã ghim lên đầu trang chủ"
+                                        className="inline-flex items-center gap-0.5 rounded-full bg-[#FFF1EC] px-2 py-0.5 text-[10px] font-bold text-[#CC3D16]"
+                                      >
+                                        <Pin className="h-2.5 w-2.5" />
+                                        Ghim
+                                      </span>
+                                    )}
+                                    <p className="font-extrabold text-[#111418]">
+                                      {alb.display_name || alb.album_name}
+                                    </p>
                                     <VisibilityBadge album={alb} />
                                   </div>
                                   <p className="mt-0.5 text-[11px] text-[#5A6270]">
                                     <span className="font-semibold text-[#E94E24]">
                                       {sourceCount} nguồn Drive
-                                    </span>{' '}
-                                    • tạo bởi @{alb.created_by}
+                                    </span>
+                                    {alb.event_date ? ` • ${alb.event_date}` : ''}
+                                    {alb.display_name && alb.display_name !== alb.album_name
+                                      ? ` • NS: ${alb.album_name}`
+                                      : ''}{' '}
+                                    • @{alb.created_by}
                                   </p>
                                 </div>
                               </button>
@@ -1527,15 +1753,27 @@ export function AdminPage() {
                               <p className="font-bold text-[#111418]">
                                 {faces.toLocaleString('vi-VN')} mặt
                               </p>
-                              {alb.total_photos > 0 && (
-                                <p className="text-[11px] text-[#5A6270]">
-                                  {alb.total_photos.toLocaleString('vi-VN')} ảnh
-                                </p>
-                              )}
+                              <p className="text-[11px] text-[#5A6270]">
+                                {alb.total_photos > 0
+                                  ? `${alb.total_photos.toLocaleString('vi-VN')} ảnh`
+                                  : 'Sẵn sàng'}
+                                {alb.bib_count > 0
+                                  ? ` • ${alb.bib_count.toLocaleString('vi-VN')} BIB`
+                                  : ''}
+                              </p>
                             </td>
 
                             <td className="px-4 py-3.5 text-right">
                               <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setQrAlbum(alb)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
+                                >
+                                  <QrCode className="h-3 w-3 text-[#E94E24]" />
+                                  Mã QR
+                                </button>
+
                                 {alb.visibility === 'unlisted' && alb.access_token && (
                                   <button
                                     type="button"
@@ -1554,8 +1792,8 @@ export function AdminPage() {
                                     onClick={() => handleOpenVisibilityModal(alb)}
                                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
                                   >
-                                    <Eye className="h-3 w-3" />
-                                    Hiển thị
+                                    <Settings2 className="h-3 w-3" />
+                                    Cài đặt
                                   </button>
                                 )}
 
@@ -1567,6 +1805,21 @@ export function AdminPage() {
                                   <Plus className="h-3 w-3" />
                                   Thêm link
                                 </button>
+
+                                {appSettings.enable_bib_search &&
+                                  sourceCount > 0 &&
+                                  alb.status !== 'indexing' &&
+                                  alb.status !== 'queued' && (
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `bib-${alb.id}`}
+                                      onClick={() => handleRescanBibs(alb)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+                                    >
+                                      <Hash className="h-3 w-3" />
+                                      Quét BIB
+                                    </button>
+                                  )}
 
                                 {sourceCount > 0 &&
                                   alb.status !== 'indexing' &&
@@ -1644,8 +1897,13 @@ export function AdminPage() {
                             )}
                           </span>
                           <div className="min-w-0">
-                            <h3 className="truncate text-sm font-extrabold text-[#111418]">
-                              {alb.album_name}
+                            <h3 className="flex items-center gap-1 truncate text-sm font-extrabold text-[#111418]">
+                              {alb.is_pinned && (
+                                <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                              )}
+                              <span className="truncate">
+                                {alb.display_name || alb.album_name}
+                              </span>
                             </h3>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <VisibilityBadge album={alb} />
@@ -1655,6 +1913,7 @@ export function AdminPage() {
                                   {faces.toLocaleString('vi-VN')}
                                 </strong>{' '}
                                 mặt
+                                {alb.bib_count > 0 ? ` • ${alb.bib_count} BIB` : ''}
                               </span>
                             </div>
                           </div>
@@ -1672,6 +1931,15 @@ export function AdminPage() {
                       )}
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => setQrAlbum(alb)}
+                          className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
+                        >
+                          <QrCode className="h-3.5 w-3.5 text-[#E94E24]" />
+                          QR
+                        </button>
+
                         {alb.visibility === 'unlisted' && alb.access_token && (
                           <button
                             type="button"
@@ -1689,8 +1957,8 @@ export function AdminPage() {
                             onClick={() => handleOpenVisibilityModal(alb)}
                             className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            Hiển thị
+                            <Settings2 className="h-3.5 w-3.5" />
+                            Cài đặt
                           </button>
                         )}
 
@@ -1702,6 +1970,21 @@ export function AdminPage() {
                           <Plus className="h-3.5 w-3.5" />
                           Thêm link
                         </button>
+
+                        {appSettings.enable_bib_search &&
+                          sourceCount > 0 &&
+                          alb.status !== 'indexing' &&
+                          alb.status !== 'queued' && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `bib-${alb.id}`}
+                              onClick={() => handleRescanBibs(alb)}
+                              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950"
+                            >
+                              <Hash className="h-3.5 w-3.5" />
+                              Quét BIB
+                            </button>
+                          )}
 
                         {sourceCount > 0 &&
                           alb.status !== 'indexing' &&
@@ -2146,21 +2429,19 @@ export function AdminPage() {
         </nav>
       </div>
 
-      {/* ================= MODAL: CHỈNH CHẾ ĐỘ HIỂN THỊ GIẢI CHẠY ================= */}
+      {/* ================= MODAL: CÀI ĐẶT GIẢI CHẠY (TÊN HIỂN THỊ, GHIM, CHẾ ĐỘ HIỂN THỊ) ================= */}
       {editingVisAlbum && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D1014]/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0D1014]/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-2xl">
+          <div className="my-auto max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-[#111418]">
-                  Chế độ hiển thị giải chạy
-                </h2>
-                <p className="mt-0.5 truncate text-xs text-[#5A6270]">
-                  {editingVisAlbum.album_name}
+                <h2 className="text-base font-extrabold text-[#111418]">Cài đặt giải chạy</h2>
+                <p className="mt-0.5 truncate text-[11px] font-mono text-[#5A6270]">
+                  Namespace Pinecone: {editingVisAlbum.album_name}
                 </p>
               </div>
               <button
@@ -2172,7 +2453,51 @@ export function AdminPage() {
               </button>
             </div>
 
-            <div className="mt-4 space-y-2.5">
+            {/* Tên hiển thị + Ngày chạy + Ghim */}
+            <div className="mt-4 space-y-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#111418]">
+                  Tên hiển thị cho VĐV (đổi tự do không ảnh hưởng dữ liệu Pinecone)
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                  placeholder={editingVisAlbum.album_name}
+                  className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#111418]">
+                    Ngày diễn ra giải
+                  </label>
+                  <input
+                    type="date"
+                    value={editEventDate}
+                    onChange={(e) => setEditEventDate(e.target.value)}
+                    className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <label className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-bold text-[#111418]">
+                    <input
+                      type="checkbox"
+                      checked={editIsPinned}
+                      onChange={(e) => setEditIsPinned(e.target.checked)}
+                      className="h-4 w-4 accent-[#E94E24]"
+                    />
+                    <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
+                    <span>Ghim lên đầu</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs font-extrabold text-[#111418]">Chế độ hiển thị &amp; truy cập</p>
+            <div className="mt-2 space-y-2.5">
               {(
                 [
                   {
@@ -2335,6 +2660,14 @@ export function AdminPage() {
           </div>
         </div>
       )}
+
+      {/* ================= MODAL: TẢI ẢNH MÃ QR (PNG) ================= */}
+      <QrPosterModal
+        album={qrAlbum}
+        shareUrl={qrAlbum ? buildShareLink(qrAlbum) : ''}
+        onClose={() => setQrAlbum(null)}
+        onCopyLink={() => qrAlbum && handleCopyShareLink(qrAlbum)}
+      />
     </div>
   );
 }

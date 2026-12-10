@@ -83,10 +83,35 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
       `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
        VALUES ('allow_all_albums', '0', 'system')`
     ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('enable_bib_search', '0', 'system')`
+    ),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS photo_bibs (
+        album_id INTEGER NOT NULL,
+        drive_file_id TEXT NOT NULL,
+        bib_number TEXT NOT NULL,
+        thumbnail_url TEXT NOT NULL DEFAULT '',
+        taken_at TEXT,
+        source_id INTEGER,
+        PRIMARY KEY (album_id, drive_file_id, bib_number),
+        FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        bucket_key TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0,
+        reset_at INTEGER NOT NULL
+      )
+    `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_albums_status ON albums(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_album ON album_sources(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_status ON album_sources(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_indexed_files_album ON indexed_files(album_id)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_lookup ON photo_bibs(album_id, bib_number)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_number ON photo_bibs(bib_number)`),
   ]);
 
   // Nâng cấp an toàn cột source_id cho bảng indexed_files cũ nếu chưa có
@@ -96,12 +121,15 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     // Cột đã tồn tại
   }
 
-  // Nâng cấp an toàn các cột chế độ hiển thị cho bảng albums cũ
+  // Nâng cấp an toàn các cột hiển thị & phân quyền cho bảng albums cũ
   const albumAlterStatements = [
     `ALTER TABLE albums ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'`,
     `ALTER TABLE albums ADD COLUMN access_token TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN access_passcode TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN private_scope TEXT NOT NULL DEFAULT 'all_accounts'`,
+    `ALTER TABLE albums ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN event_date TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
   ];
   for (const sql of albumAlterStatements) {
     try {
@@ -288,10 +316,12 @@ export async function recomputeAlbumAggregate(db: D1Database, albumId: number): 
 
 export interface AppSettings {
   allow_all_albums: boolean;
+  enable_bib_search: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   allow_all_albums: false,
+  enable_bib_search: false,
 };
 
 export async function getAppSettings(db: D1Database | undefined): Promise<AppSettings> {
@@ -305,8 +335,11 @@ export async function getAppSettings(db: D1Database | undefined): Promise<AppSet
 
     const settings: AppSettings = { ...DEFAULT_APP_SETTINGS };
     for (const row of results || []) {
+      const truthy = row.value === '1' || row.value.toLowerCase() === 'true';
       if (row.key === 'allow_all_albums') {
-        settings.allow_all_albums = row.value === '1' || row.value.toLowerCase() === 'true';
+        settings.allow_all_albums = truthy;
+      } else if (row.key === 'enable_bib_search') {
+        settings.enable_bib_search = truthy;
       }
     }
     return settings;
@@ -341,6 +374,9 @@ export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
 export interface AlbumAccessMeta {
   id: number;
   album_name: string;
+  display_name: string;
+  event_date: string;
+  is_pinned: boolean;
   visibility: AlbumVisibility;
   access_token: string;
   access_passcode: string;
@@ -385,6 +421,111 @@ export function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
+export function normalizeBibNumber(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+}
+
+/**
+ * Sinh các biến thể BIB để khớp cả dạng có/không có số 0 đứng đầu (VD: "0123" <-> "123").
+ */
+export function buildBibCandidates(raw: string): string[] {
+  const norm = normalizeBibNumber(raw);
+  if (!norm) return [];
+  const set = new Set<string>([norm]);
+  if (/^\d+$/.test(norm)) {
+    const stripped = norm.replace(/^0+/, '');
+    if (stripped) {
+      set.add(stripped);
+      if (stripped.length < 4) set.add(stripped.padStart(4, '0'));
+      if (stripped.length < 5) set.add(stripped.padStart(5, '0'));
+    }
+  }
+  return Array.from(set);
+}
+
+export function getClientIp(request: Request): string {
+  const cfIp = request.headers.get('CF-Connecting-IP')?.trim();
+  if (cfIp) return cfIp;
+  const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+  if (xff) return xff;
+  return 'unknown';
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+}
+
+export async function checkRateLimit(
+  db: D1Database | undefined,
+  bucketKey: string,
+  maxRequests: number,
+  windowSeconds: number
+): Promise<RateLimitResult> {
+  if (!db) {
+    return { allowed: true, remaining: maxRequests, retryAfterSeconds: 0 };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const nextReset = nowSec + windowSeconds;
+
+  try {
+    await ensureAdminSchema(db);
+    const row = await db
+      .prepare('SELECT count, reset_at FROM rate_limits WHERE bucket_key = ?')
+      .bind(bucketKey)
+      .first<{ count: number; reset_at: number }>();
+
+    if (!row || row.reset_at <= nowSec) {
+      await db
+        .prepare(
+          `INSERT INTO rate_limits (bucket_key, count, reset_at)
+           VALUES (?, 1, ?)
+           ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`
+        )
+        .bind(bucketKey, nextReset)
+        .run();
+      return {
+        allowed: true,
+        remaining: Math.max(0, maxRequests - 1),
+        retryAfterSeconds: 0,
+      };
+    }
+
+    if (row.count >= maxRequests) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.max(1, row.reset_at - nowSec),
+      };
+    }
+
+    await db
+      .prepare('UPDATE rate_limits SET count = count + 1 WHERE bucket_key = ?')
+      .bind(bucketKey)
+      .run();
+
+    // Thỉnh thoảng dọn bucket hết hạn để bảng rate_limits luôn siêu nhỏ
+    if (row.count === 1 && Math.random() < 0.1) {
+      db.prepare('DELETE FROM rate_limits WHERE reset_at < ?').bind(nowSec - 60).run().catch(() => {});
+    }
+
+    return {
+      allowed: true,
+      remaining: Math.max(0, maxRequests - (row.count + 1)),
+      retryAfterSeconds: 0,
+    };
+  } catch {
+    return { allowed: true, remaining: maxRequests, retryAfterSeconds: 0 };
+  }
+}
+
 export async function getAlbumAccessMap(
   db: D1Database | undefined
 ): Promise<Map<string, AlbumAccessMeta>> {
@@ -395,12 +536,16 @@ export async function getAlbumAccessMap(
     await ensureAdminSchema(db);
     const { results } = await db
       .prepare(
-        `SELECT id, album_name, visibility, access_token, access_passcode, private_scope, created_by
+        `SELECT id, album_name, display_name, event_date, is_pinned,
+                visibility, access_token, access_passcode, private_scope, created_by
          FROM albums`
       )
       .all<{
         id: number;
         album_name: string;
+        display_name: string;
+        event_date: string;
+        is_pinned: number;
         visibility: string;
         access_token: string;
         access_passcode: string;
@@ -412,6 +557,9 @@ export async function getAlbumAccessMap(
       map.set(row.album_name, {
         id: row.id,
         album_name: row.album_name,
+        display_name: (row.display_name || '').trim(),
+        event_date: (row.event_date || '').trim(),
+        is_pinned: Boolean(row.is_pinned),
         visibility: normalizeVisibility(row.visibility),
         access_token: row.access_token || '',
         access_passcode: row.access_passcode || '',
