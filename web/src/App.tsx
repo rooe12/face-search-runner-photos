@@ -448,10 +448,23 @@ export default function App() {
       lastQueryParamsRef.current.threshold !== threshold
   );
 
-  const totalFaces = useMemo(
-    () => albums.reduce((sum, a) => sum + (a.count || 0), 0),
+  const totalPhotos = useMemo(
+    () => albums.reduce((sum, a) => sum + (a.photo_count || 0), 0),
     [albums]
   );
+
+  const formatAlbumCount = useCallback((alb: AlbumSummary, compact = false): string => {
+    if (typeof alb.photo_count === 'number' && alb.photo_count > 0) {
+      return `${alb.photo_count.toLocaleString('vi-VN')} ảnh`;
+    }
+    const fallbackFaces = alb.face_count ?? alb.count;
+    if (typeof fallbackFaces === 'number' && fallbackFaces > 0) {
+      return compact
+        ? `${fallbackFaces.toLocaleString('vi-VN')} mặt`
+        : `${fallbackFaces.toLocaleString('vi-VN')} khuôn mặt`;
+    }
+    return '';
+  }, []);
 
   const selectedAlbumLabel =
     selectedAlbum === 'all'
@@ -892,15 +905,16 @@ export default function App() {
                   <Trophy className="h-4 w-4 text-[#E94E24]" />
                   <span>Các giải chạy đã sẵn sàng ({albums.length})</span>
                 </h3>
-                {totalFaces > 0 && (
+                {totalPhotos > 0 && (
                   <span className="text-xs font-semibold tabular-nums text-[#5A6270]">
-                    Tổng {totalFaces.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục
+                    Tổng {totalPhotos.toLocaleString('vi-VN')} ảnh
                   </span>
                 )}
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {albums.map((alb) => {
                   const active = selectedAlbum === alb.name;
+                  const countText = formatAlbumCount(alb);
                   return (
                     <button
                       key={alb.name}
@@ -930,10 +944,8 @@ export default function App() {
                             <span className="truncate">{alb.display_name || alb.name}</span>
                           </p>
                           <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
-                            {alb.event_date ? `${alb.event_date} • ` : ''}
-                            {typeof alb.count === 'number'
-                              ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt`
-                              : ''}
+                            {alb.event_date ? `${alb.event_date}${countText ? ' • ' : ''}` : ''}
+                            {countText}
                           </p>
                         </div>
                         <span
@@ -1010,13 +1022,13 @@ export default function App() {
                     }`}
                   >
                     <span>Tất cả giải chạy</span>
-                    {totalFaces > 0 && (
+                    {totalPhotos > 0 && (
                       <span
                         className={`tabular-nums text-[11px] ${
                           selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
                         }`}
                       >
-                        {totalFaces.toLocaleString('vi-VN')}
+                        {totalPhotos.toLocaleString('vi-VN')} ảnh
                       </span>
                     )}
                   </button>
@@ -1063,9 +1075,9 @@ export default function App() {
                           )}
                         </span>
                       </span>
-                      {typeof alb.count === 'number' && (
+                      {formatAlbumCount(alb, true) && (
                         <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
-                          {alb.count.toLocaleString('vi-VN')}
+                          {formatAlbumCount(alb, true)}
                         </span>
                       )}
                     </button>
@@ -1157,13 +1169,16 @@ export default function App() {
                         className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#111418]"
                       >
                         {allowAllAlbums && <option value="all">Tất cả giải chạy</option>}
-                        {albums.map((a) => (
-                          <option key={a.name} value={a.name}>
-                            {a.is_pinned ? '📌 ' : ''}
-                            {a.display_name || a.name}
-                            {typeof a.count === 'number' ? ` (${a.count} mặt)` : ''}
-                          </option>
-                        ))}
+                        {albums.map((a) => {
+                          const labelCount = formatAlbumCount(a, true);
+                          return (
+                            <option key={a.name} value={a.name}>
+                              {a.is_pinned ? '📌 ' : ''}
+                              {a.display_name || a.name}
+                              {labelCount ? ` (${labelCount})` : ''}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                     {renderThresholdControl()}
@@ -1203,7 +1218,8 @@ export default function App() {
                         selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
                       }`}
                     >
-                      {albums.length} giải • {totalFaces.toLocaleString('vi-VN')} khuôn mặt
+                      {albums.length} giải
+                      {totalPhotos > 0 ? ` • ${totalPhotos.toLocaleString('vi-VN')} ảnh` : ''}
                     </p>
                   </div>
                   {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#E94E24]" />}
@@ -1212,6 +1228,7 @@ export default function App() {
 
               {albums.map((alb) => {
                 const active = selectedAlbum === alb.name;
+                const countText = formatAlbumCount(alb);
                 return (
                   <button
                     key={alb.name}
@@ -1247,10 +1264,8 @@ export default function App() {
                           <span className="truncate">{alb.display_name || alb.name}</span>
                         </p>
                         <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
-                          {alb.event_date ? `${alb.event_date} • ` : ''}
-                          {typeof alb.count === 'number'
-                            ? `${alb.count.toLocaleString('vi-VN')} khuôn mặt đã lập chỉ mục`
-                            : ''}
+                          {alb.event_date ? `${alb.event_date}${countText ? ' • ' : ''}` : ''}
+                          {countText}
                         </p>
                       </div>
                       <span

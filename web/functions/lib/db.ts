@@ -387,6 +387,8 @@ export interface AlbumAccessMeta {
   is_pinned: boolean;
   cover_ref: string;
   updated_at: string;
+  total_photos: number;
+  indexed_photos: number;
   visibility: AlbumVisibility;
   access_token: string;
   access_passcode: string;
@@ -608,6 +610,7 @@ export async function getAlbumAccessMap(
     const { results } = await db
       .prepare(
         `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
+                total_photos, indexed_photos,
                 CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
                 visibility, access_token, access_passcode, private_scope, created_by
          FROM albums`
@@ -619,6 +622,8 @@ export async function getAlbumAccessMap(
         event_date: string;
         is_pinned: number;
         updated_at: string;
+        total_photos: number;
+        indexed_photos: number;
         cover_ref: string;
         visibility: string;
         access_token: string;
@@ -636,6 +641,8 @@ export async function getAlbumAccessMap(
         is_pinned: Boolean(row.is_pinned),
         cover_ref: (row.cover_ref || '').trim(),
         updated_at: (row.updated_at || '').trim(),
+        total_photos: row.total_photos || 0,
+        indexed_photos: row.indexed_photos || 0,
         visibility: normalizeVisibility(row.visibility),
         access_token: row.access_token || '',
         access_passcode: row.access_passcode || '',

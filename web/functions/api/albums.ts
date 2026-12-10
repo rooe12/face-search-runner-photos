@@ -1,5 +1,6 @@
 import { Env, jsonResponse } from '../types';
 import {
+  AlbumAccessMeta,
   AlbumVisibility,
   getAlbumAccessMap,
   getAppSettings,
@@ -19,9 +20,17 @@ interface AlbumSummary {
   event_date?: string;
   is_pinned?: boolean;
   cover_image_url?: string;
+  photo_count?: number;
+  face_count?: number;
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
+}
+
+function resolveAlbumPhotoCount(meta?: AlbumAccessMeta): number | undefined {
+  if (!meta) return undefined;
+  const total = meta.total_photos > 0 ? meta.total_photos : meta.indexed_photos;
+  return total > 0 ? total : undefined;
 }
 
 function parseDefaultAlbums(raw?: string): AlbumSummary[] {
@@ -76,6 +85,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const coverUrl = meta
       ? resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at)
       : '';
+    const photoCount = resolveAlbumPhotoCount(meta);
+    const faceCount = item.count;
+
     if (!meta || meta.visibility === 'public') {
       visibleWithMeta.push({
         item: {
@@ -84,7 +96,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           event_date: meta?.event_date || '',
           is_pinned: Boolean(meta?.is_pinned),
           cover_image_url: coverUrl,
-          count: item.count,
+          photo_count: photoCount,
+          face_count: faceCount,
+          count: photoCount ?? faceCount,
           visibility: 'public',
         },
         id: meta?.id ?? 0,
@@ -100,7 +114,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             event_date: meta.event_date || '',
             is_pinned: Boolean(meta.is_pinned),
             cover_image_url: coverUrl,
-            count: item.count,
+            photo_count: photoCount,
+            face_count: faceCount,
+            count: photoCount ?? faceCount,
             visibility: 'private',
           },
           id: meta.id,
@@ -132,6 +148,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (requestedAlbum) {
     const meta = accessMap.get(requestedAlbum);
     const faceCount = namespaceCounts.get(requestedAlbum) ?? 0;
+    const photoCount = resolveAlbumPhotoCount(meta);
 
     if (meta) {
       const label = meta.display_name || meta.album_name;
@@ -151,7 +168,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
               meta.updated_at,
               requestedKey || meta.access_token
             ),
-            count: faceCount,
+            photo_count: photoCount,
+            face_count: faceCount,
+            count: photoCount ?? faceCount,
             visibility: 'unlisted',
             requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
           };
@@ -167,7 +186,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             event_date: meta.event_date || '',
             is_pinned: Boolean(meta.is_pinned),
             cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
-            count: faceCount,
+            photo_count: photoCount,
+            face_count: faceCount,
+            count: photoCount ?? faceCount,
             visibility: 'private',
             requires_passcode: false,
           };
@@ -183,7 +204,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           event_date: meta.event_date || '',
           is_pinned: Boolean(meta.is_pinned),
           cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
-          count: faceCount,
+          photo_count: photoCount,
+          face_count: faceCount,
+          count: photoCount ?? faceCount,
           visibility: 'public',
           requires_passcode: false,
         };
@@ -192,6 +215,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       unlockedAlbum = {
         name: requestedAlbum,
         display_name: requestedAlbum,
+        face_count: faceCount,
         count: faceCount,
         visibility: 'public',
         requires_passcode: false,

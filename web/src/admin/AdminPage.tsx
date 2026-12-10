@@ -1166,18 +1166,29 @@ export function AdminPage() {
                 <p className="text-xs text-[#5A6270]">Chưa có giải chạy nào.</p>
               ) : (
                 <div className="divide-y divide-[#E8E6DF] text-xs">
-                  {albums.slice(0, 4).map((a) => (
-                    <div key={a.id} className="flex items-center justify-between gap-2 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate font-bold text-[#111418]">{a.album_name}</p>
-                        <p className="text-[11px] tabular-nums text-[#5A6270]">
-                          {a.sources?.length || 0} nguồn Drive •{' '}
-                          {Math.max(a.pinecone_faces, a.indexed_faces).toLocaleString('vi-VN')} mặt
-                        </p>
+                  {albums.slice(0, 4).map((a) => {
+                    const photos = a.total_photos || a.indexed_photos || 0;
+                    const faces = Math.max(a.pinecone_faces, a.indexed_faces);
+                    return (
+                      <div key={a.id} className="flex items-center justify-between gap-2 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-[#111418]">
+                            {a.display_name || a.album_name}
+                          </p>
+                          <p className="text-[11px] tabular-nums text-[#5A6270]">
+                            {a.sources?.length || 0} nguồn Drive •{' '}
+                            {photos > 0
+                              ? `${photos.toLocaleString('vi-VN')} ảnh`
+                              : `${faces.toLocaleString('vi-VN')} mặt`}
+                            {photos > 0 && faces > 0
+                              ? ` • ${faces.toLocaleString('vi-VN')} mặt`
+                              : ''}
+                          </p>
+                        </div>
+                        <StatusBadge status={a.status} />
                       </div>
-                      <StatusBadge status={a.status} />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -1697,11 +1708,13 @@ export function AdminPage() {
 
                             <td className="px-4 py-3.5 tabular-nums">
                               <p className="font-bold text-[#111418]">
-                                {faces.toLocaleString('vi-VN')} mặt
+                                {(alb.total_photos || alb.indexed_photos) > 0
+                                  ? `${(alb.total_photos || alb.indexed_photos).toLocaleString('vi-VN')} ảnh`
+                                  : `${faces.toLocaleString('vi-VN')} mặt`}
                               </p>
                               <p className="text-[11px] text-[#5A6270]">
-                                {alb.total_photos > 0
-                                  ? `${alb.total_photos.toLocaleString('vi-VN')} ảnh`
+                                {(alb.total_photos || alb.indexed_photos) > 0
+                                  ? `${faces.toLocaleString('vi-VN')} mặt`
                                   : 'Sẵn sàng'}
                                 {alb.bib_count > 0
                                   ? ` • ${alb.bib_count.toLocaleString('vi-VN')} BIB`
@@ -1864,10 +1877,21 @@ export function AdminPage() {
                               <VisibilityBadge album={alb} />
                               <span className="text-[11px] tabular-nums text-[#5A6270]">
                                 <strong className="text-[#E94E24]">{sourceCount} link</strong> •{' '}
-                                <strong className="text-[#111418]">
-                                  {faces.toLocaleString('vi-VN')}
-                                </strong>{' '}
-                                mặt
+                                {(alb.total_photos || alb.indexed_photos) > 0 ? (
+                                  <>
+                                    <strong className="text-[#111418]">
+                                      {(alb.total_photos || alb.indexed_photos).toLocaleString('vi-VN')}
+                                    </strong>{' '}
+                                    ảnh • {faces.toLocaleString('vi-VN')} mặt
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong className="text-[#111418]">
+                                      {faces.toLocaleString('vi-VN')}
+                                    </strong>{' '}
+                                    mặt
+                                  </>
+                                )}
                                 {alb.bib_count > 0 ? ` • ${alb.bib_count} BIB` : ''}
                               </span>
                             </div>

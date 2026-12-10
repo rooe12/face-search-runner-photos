@@ -32,6 +32,8 @@ export interface AlbumSummary {
   event_date?: string;
   is_pinned?: boolean;
   cover_image_url?: string;
+  photo_count?: number;
+  face_count?: number;
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
