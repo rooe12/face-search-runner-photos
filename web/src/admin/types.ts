@@ -65,3 +65,8 @@ export interface AdminAlbum {
   pinecone_faces: number;
   sources: AdminAlbumSource[];
 }
+
+export interface AdminAppSettings {
+  allow_all_albums: boolean;
+}
+

@@ -8,6 +8,9 @@ export interface SearchResultItem {
 
 export interface SearchResponse {
   count: number;
+  total_matched?: number;
+  has_more?: boolean;
+  limit?: number;
   threshold: number;
   album: string;
   results: SearchResultItem[];
@@ -23,8 +26,13 @@ export interface AlbumSummary {
   count?: number;
 }
 
+export interface PublicAppSettings {
+  allow_all_albums: boolean;
+}
+
 export interface AlbumsResponse {
   albums: AlbumSummary[];
+  settings?: PublicAppSettings;
   source?: string;
 }
 

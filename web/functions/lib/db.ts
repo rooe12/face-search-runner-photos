@@ -71,6 +71,18 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
         FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_by TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('allow_all_albums', '0', 'system')`
+    ),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_albums_status ON albums(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_album ON album_sources(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_status ON album_sources(status)`),
@@ -258,3 +270,53 @@ export async function recomputeAlbumAggregate(db: D1Database, albumId: number): 
     )
     .run();
 }
+
+export interface AppSettings {
+  allow_all_albums: boolean;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  allow_all_albums: false,
+};
+
+export async function getAppSettings(db: D1Database | undefined): Promise<AppSettings> {
+  if (!db) return { ...DEFAULT_APP_SETTINGS };
+
+  try {
+    await ensureAdminSchema(db);
+    const { results } = await db
+      .prepare('SELECT key, value FROM app_settings')
+      .all<{ key: string; value: string }>();
+
+    const settings: AppSettings = { ...DEFAULT_APP_SETTINGS };
+    for (const row of results || []) {
+      if (row.key === 'allow_all_albums') {
+        settings.allow_all_albums = row.value === '1' || row.value.toLowerCase() === 'true';
+      }
+    }
+    return settings;
+  } catch {
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+}
+
+export async function setAppSetting(
+  db: D1Database,
+  key: string,
+  value: string,
+  updatedBy: string
+): Promise<void> {
+  await ensureAdminSchema(db);
+  await db
+    .prepare(
+      `INSERT INTO app_settings (key, value, updated_by, updated_at)
+       VALUES (?, ?, ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_by = excluded.updated_by,
+         updated_at = datetime('now')`
+    )
+    .bind(key, value, updatedBy)
+    .run();
+}
+

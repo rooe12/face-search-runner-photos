@@ -40,6 +40,8 @@ import {
 import { prepareSelfieForUpload } from './utils/image';
 
 const DEFAULT_THRESHOLD = 0.45;
+const MAX_SEARCH_LIMIT = 500;
+const PAGE_SIZE = 40;
 type MobileTab = 'search' | 'albums' | 'guide';
 type SortMode = 'score' | 'time_asc' | 'time_desc';
 
@@ -53,7 +55,9 @@ function getThresholdLabel(val: number): string {
 export default function App() {
   const toast = useToast();
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
-  const [selectedAlbum, setSelectedAlbum] = useState<string>('all');
+  const [allowAllAlbums, setAllowAllAlbums] = useState<boolean>(false);
+  const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
+  const [selectedAlbum, setSelectedAlbum] = useState<string>('');
   const [threshold, setThreshold] = useState<number>(DEFAULT_THRESHOLD);
   const [sortMode, setSortMode] = useState<SortMode>('score');
   const [mobileTab, setMobileTab] = useState<MobileTab>('search');
@@ -61,6 +65,8 @@ export default function App() {
 
   const [selfie, setSelfie] = useState<PreparedSelfie | null>(null);
   const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
+  const [hasMoreServerResults, setHasMoreServerResults] = useState<boolean>(false);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [searchStage, setSearchStage] = useState<SearchStage>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -78,14 +84,28 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/albums')
+    fetch('/api/albums', { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<AlbumsResponse>) : null))
       .then((data) => {
-        if (active && data && Array.isArray(data.albums)) {
-          setAlbums(data.albums);
-        }
+        if (!active || !data) return;
+        const list = Array.isArray(data.albums) ? data.albums : [];
+        const allowAll = Boolean(data.settings?.allow_all_albums);
+        setAlbums(list);
+        setAllowAllAlbums(allowAll);
+        setSelectedAlbum((prev) => {
+          if (allowAll) {
+            return prev || 'all';
+          }
+          if (prev && prev !== 'all' && list.some((a) => a.name === prev)) {
+            return prev;
+          }
+          return list[0]?.name || '';
+        });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAlbumsLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -106,6 +126,16 @@ export default function App() {
 
   const executeSearch = useCallback(
     async (targetSelfie: PreparedSelfie, targetAlbum: string, targetThreshold: number) => {
+      if (!allowAllAlbums && (!targetAlbum || targetAlbum === 'all')) {
+        const msg = 'Vui lòng chọn một giải chạy cụ thể trước khi tìm ảnh.';
+        setErrorMessage(msg);
+        setResults([]);
+        setHasMoreServerResults(false);
+        setHasSearched(true);
+        toast.error(msg);
+        return;
+      }
+
       abortRef.current?.abort();
       clearStageTimer();
 
@@ -121,7 +151,7 @@ export default function App() {
       const formData = new FormData();
       formData.append('image', targetSelfie.file, targetSelfie.file.name);
       formData.append('threshold', String(targetThreshold));
-      formData.append('limit', '50');
+      formData.append('limit', String(MAX_SEARCH_LIMIT));
       if (targetAlbum && targetAlbum !== 'all') {
         formData.append('album', targetAlbum);
       }
@@ -144,6 +174,8 @@ export default function App() {
               : `Tìm kiếm thất bại (mã lỗi ${res.status}). Vui lòng thử lại.`;
           setErrorMessage(errMsg);
           setResults([]);
+          setVisibleCount(PAGE_SIZE);
+          setHasMoreServerResults(false);
           setHasSearched(true);
           toast.error(errMsg);
           return;
@@ -152,6 +184,8 @@ export default function App() {
         const successData = payload as SearchResponse;
         const list = Array.isArray(successData.results) ? successData.results : [];
         setResults(list);
+        setVisibleCount(PAGE_SIZE);
+        setHasMoreServerResults(Boolean(successData.has_more));
         setHasSearched(true);
         lastQueryParamsRef.current = { album: targetAlbum, threshold: targetThreshold };
 
@@ -165,6 +199,8 @@ export default function App() {
         const msg = 'Không thể kết nối máy chủ tìm kiếm. Hãy kiểm tra sóng 4G/Wi-Fi rồi thử lại.';
         setErrorMessage(msg);
         setResults([]);
+        setVisibleCount(PAGE_SIZE);
+        setHasMoreServerResults(false);
         setHasSearched(true);
         toast.error(msg);
       } finally {
@@ -172,7 +208,7 @@ export default function App() {
         setSearchStage('idle');
       }
     },
-    [toast]
+    [allowAllAlbums, toast]
   );
 
   const handleSelectFile = useCallback(
@@ -197,6 +233,8 @@ export default function App() {
     setSearchStage('idle');
     setSelfie(null);
     setResults([]);
+    setVisibleCount(PAGE_SIZE);
+    setHasMoreServerResults(false);
     setHasSearched(false);
     setErrorMessage(null);
     setLightboxIndex(null);
@@ -234,6 +272,11 @@ export default function App() {
     }
     return copy;
   }, [results, sortMode]);
+
+  const visibleResults = useMemo(
+    () => sortedResults.slice(0, visibleCount),
+    [sortedResults, visibleCount]
+  );
 
   const handleToggleSelect = useCallback(
     (driveFileId: string) => {
@@ -290,7 +333,10 @@ export default function App() {
     [albums]
   );
 
-  const selectedAlbumLabel = selectedAlbum === 'all' ? 'Tất cả giải chạy' : selectedAlbum;
+  const selectedAlbumLabel =
+    selectedAlbum === 'all'
+      ? 'Tất cả giải chạy'
+      : selectedAlbum || (albumsLoaded ? 'Chọn giải chạy' : 'Đang tải giải...');
 
   // Khối chọn giải chạy + thanh trượt độ chính xác dùng chung
   const renderThresholdControl = () => (
@@ -374,6 +420,18 @@ export default function App() {
               <p className="text-[11px] text-[#5A6270]">
                 Giải: <strong className="text-[#111418]">{selectedAlbumLabel}</strong> • Mức{' '}
                 <span className="tabular-nums">{threshold.toFixed(2)}</span>
+                {sortedResults.length > visibleResults.length && (
+                  <>
+                    {' '}
+                    • Đang hiển thị{' '}
+                    <strong className="tabular-nums text-[#111418]">
+                      {visibleResults.length}/{sortedResults.length}
+                    </strong>
+                  </>
+                )}
+                {hasMoreServerResults && (
+                  <> • (Đạt trần {MAX_SEARCH_LIMIT} ảnh khớp nhất)</>
+                )}
               </p>
             </div>
 
@@ -404,7 +462,10 @@ export default function App() {
                     <select
                       aria-label="Sắp xếp kết quả"
                       value={sortMode}
-                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                      onChange={(e) => {
+                        setSortMode(e.target.value as SortMode);
+                        setVisibleCount(PAGE_SIZE);
+                      }}
                       className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
                     >
                       <option value="score">Độ khớp cao nhất</option>
@@ -432,14 +493,50 @@ export default function App() {
           )}
 
           {sortedResults.length > 0 ? (
-            <PhotoGrid
-              results={sortedResults}
-              isSearching={false}
-              selectMode={selectMode}
-              selectedIds={selectedIds}
-              onToggleSelect={handleToggleSelect}
-              onSelectPhoto={(idx) => setLightboxIndex(idx)}
-            />
+            <>
+              <PhotoGrid
+                results={visibleResults}
+                isSearching={false}
+                selectMode={selectMode}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                onSelectPhoto={(idx) => setLightboxIndex(idx)}
+              />
+
+              {visibleCount < sortedResults.length && (
+                <div className="flex flex-col items-center justify-between gap-2.5 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3.5 sm:flex-row">
+                  <p className="text-xs text-[#5A6270]">
+                    Đang hiển thị{' '}
+                    <strong className="tabular-nums text-[#111418]">{visibleResults.length}</strong>{' '}
+                    / <strong className="tabular-nums text-[#111418]">{sortedResults.length}</strong>{' '}
+                    ảnh (còn{' '}
+                    <span className="tabular-nums font-semibold text-[#E94E24]">
+                      {sortedResults.length - visibleResults.length}
+                    </span>{' '}
+                    ảnh)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, sortedResults.length))
+                      }
+                      className="cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#CC3D16]"
+                    >
+                      Xem thêm{' '}
+                      {Math.min(PAGE_SIZE, sortedResults.length - visibleResults.length)} ảnh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(sortedResults.length)}
+                      className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] transition hover:bg-[#F1EFE9]"
+                    >
+                      Hiển thị tất cả ({sortedResults.length})
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <div className="rounded-2xl border border-[#E8E6DF] bg-white px-5 py-12 text-center">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F8F7F4] text-[#5A6270]">
@@ -618,26 +715,28 @@ export default function App() {
               </p>
 
               <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleSelectAlbum('all')}
-                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
-                    selectedAlbum === 'all'
-                      ? 'bg-[#111418] text-white'
-                      : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
-                  }`}
-                >
-                  <span>Tất cả giải chạy</span>
-                  {totalFaces > 0 && (
-                    <span
-                      className={`tabular-nums text-[11px] ${
-                        selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
-                      }`}
-                    >
-                      {totalFaces.toLocaleString('vi-VN')}
-                    </span>
-                  )}
-                </button>
+                {allowAllAlbums && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAlbum('all')}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                      selectedAlbum === 'all'
+                        ? 'bg-[#111418] text-white'
+                        : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
+                    }`}
+                  >
+                    <span>Tất cả giải chạy</span>
+                    {totalFaces > 0 && (
+                      <span
+                        className={`tabular-nums text-[11px] ${
+                          selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                        }`}
+                      >
+                        {totalFaces.toLocaleString('vi-VN')}
+                      </span>
+                    )}
+                  </button>
+                )}
 
                 {albums.map((alb) => {
                   const isActive = selectedAlbum === alb.name;
@@ -742,7 +841,7 @@ export default function App() {
                         onChange={(e) => handleSelectAlbum(e.target.value)}
                         className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#111418]"
                       >
-                        <option value="all">Tất cả giải chạy</option>
+                        {allowAllAlbums && <option value="all">Tất cả giải chạy</option>}
                         {albums.map((a) => (
                           <option key={a.name} value={a.name}>
                             {a.name}
@@ -765,31 +864,35 @@ export default function App() {
               <div>
                 <h1 className="text-lg font-extrabold text-[#111418]">Chọn giải chạy / Album</h1>
                 <p className="text-xs text-[#5A6270]">
-                  Chọn một giải chạy để lọc nhanh hơn hoặc chọn &ldquo;Tất cả giải chạy&rdquo;.
+                  {allowAllAlbums
+                    ? 'Chọn một giải chạy để lọc nhanh hơn hoặc chọn "Tất cả giải chạy".'
+                    : 'Chọn giải chạy bạn đã tham gia để tìm toàn bộ ảnh của mình.'}
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleSelectAlbum('all', true)}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left transition ${
-                  selectedAlbum === 'all'
-                    ? 'border-[#111418] bg-[#111418] text-white'
-                    : 'border-[#E8E6DF] bg-white text-[#111418]'
-                }`}
-              >
-                <div>
-                  <p className="text-sm font-extrabold">Tất cả giải chạy</p>
-                  <p
-                    className={`mt-0.5 text-xs tabular-nums ${
-                      selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
-                    }`}
-                  >
-                    {albums.length} giải • {totalFaces.toLocaleString('vi-VN')} khuôn mặt
-                  </p>
-                </div>
-                {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#E94E24]" />}
-              </button>
+              {allowAllAlbums && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectAlbum('all', true)}
+                  className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left transition ${
+                    selectedAlbum === 'all'
+                      ? 'border-[#111418] bg-[#111418] text-white'
+                      : 'border-[#E8E6DF] bg-white text-[#111418]'
+                  }`}
+                >
+                  <div>
+                    <p className="text-sm font-extrabold">Tất cả giải chạy</p>
+                    <p
+                      className={`mt-0.5 text-xs tabular-nums ${
+                        selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                      }`}
+                    >
+                      {albums.length} giải • {totalFaces.toLocaleString('vi-VN')} khuôn mặt
+                    </p>
+                  </div>
+                  {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#E94E24]" />}
+                </button>
+              )}
 
               {albums.map((alb) => {
                 const active = selectedAlbum === alb.name;

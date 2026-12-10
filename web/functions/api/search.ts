@@ -7,10 +7,12 @@ import {
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
+import { getAppSettings } from '../lib/db';
 
 const DEFAULT_THRESHOLD = 0.45;
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 100;
+const DEFAULT_LIMIT = 500;
+const MAX_LIMIT = 500;
+const MAX_SINGLE_NAMESPACE_TOPK = 1000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_NAMESPACES_PER_SEARCH = 25;
 const AI_TIMEOUT_MS = 45_000;
@@ -270,6 +272,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
   }
 
+  const isAllAlbumsRequest = !album || album.toLowerCase() === 'all';
+  if (isAllAlbumsRequest) {
+    const appSettings = await getAppSettings(env.ADMIN_DB);
+    if (!appSettings.allow_all_albums) {
+      return jsonResponse(
+        {
+          error:
+            'Tính năng tìm trên "Tất cả giải chạy" hiện đang tắt. Vui lòng chọn một giải chạy cụ thể.',
+          code: 'ALBUM_REQUIRED',
+        },
+        400
+      );
+    }
+  }
+
   // 1. Gọi AI Embedding Service lấy vector khuôn mặt 512 chiều
   const embedEndpoint = resolveEmbedEndpoint(aiEmbedApiUrl);
   const aiFormData = new FormData();
@@ -344,18 +361,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   // 2. Truy vấn Pinecone Serverless REST API bằng Cosine Similarity
-  const overFetchLimit = Math.min(limit * 3, 200);
+  const overFetchLimit = Math.min(Math.max(limit * 2, 500), MAX_SINGLE_NAMESPACE_TOPK);
 
   try {
     let targetNamespaces: string[];
 
-    if (album && album.toLowerCase() !== 'all') {
+    if (!isAllAlbumsRequest) {
       targetNamespaces = [album];
     } else {
       targetNamespaces = await listActiveNamespaces(pineconeHost, pineconeApiKey);
       if (targetNamespaces.length === 0) {
         return jsonResponse({
           count: 0,
+          total_matched: 0,
+          has_more: false,
+          limit,
           threshold,
           album: 'all',
           results: [],
@@ -366,7 +386,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const perNamespaceTopK =
       targetNamespaces.length === 1
         ? overFetchLimit
-        : Math.max(40, Math.ceil(overFetchLimit / Math.min(targetNamespaces.length, 4)));
+        : Math.max(250, Math.ceil(overFetchLimit / Math.min(targetNamespaces.length, 4)));
 
     const batches = await Promise.all(
       targetNamespaces.map((ns) =>
@@ -408,12 +428,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const results = Array.from(dedupedByFileId.values())
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    const sortedAll = Array.from(dedupedByFileId.values()).sort((a, b) => b.score - a.score);
+    const totalMatched = sortedAll.length;
+    const results = sortedAll.slice(0, limit);
+    const truncatedByPinecone = batches.some(
+      (batch) =>
+        batch.length >= perNamespaceTopK &&
+        typeof batch[batch.length - 1]?.score === 'number' &&
+        (batch[batch.length - 1].score as number) >= threshold
+    );
 
     return jsonResponse({
       count: results.length,
+      total_matched: totalMatched,
+      has_more: totalMatched > results.length || truncatedByPinecone,
+      limit,
       threshold,
       album: album || 'all',
       results,

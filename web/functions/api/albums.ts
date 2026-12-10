@@ -5,6 +5,7 @@ import {
   jsonResponse,
   normalizeBaseUrl,
 } from '../types';
+import { getAppSettings } from '../lib/db';
 
 interface PineconeStatsResponse {
   namespaces?: Record<string, { vectorCount?: number; recordCount?: number }>;
@@ -31,6 +32,7 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env } = context;
   const fallbackAlbums = parseDefaultAlbums(env.DEFAULT_ALBUMS);
+  const settings = await getAppSettings(env.ADMIN_DB);
 
   const pineconeHost = env.PINECONE_INDEX_HOST
     ? normalizeBaseUrl(env.PINECONE_INDEX_HOST)
@@ -39,9 +41,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   if (!pineconeHost || !pineconeApiKey) {
     return jsonResponse(
-      { albums: fallbackAlbums, source: 'fallback' },
+      { albums: fallbackAlbums, settings, source: 'fallback' },
       200,
-      { 'Cache-Control': 'public, max-age=60' }
+      { 'Cache-Control': 'no-store' }
     );
   }
 
@@ -73,9 +75,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       if (albums.length > 0) {
         return jsonResponse(
-          { albums, source: 'pinecone_namespaces' },
+          { albums, settings, source: 'pinecone_namespaces' },
           200,
-          { 'Cache-Control': 'public, max-age=120' }
+          { 'Cache-Control': 'no-store' }
         );
       }
     }
@@ -84,8 +86,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   return jsonResponse(
-    { albums: fallbackAlbums, source: 'fallback' },
+    { albums: fallbackAlbums, settings, source: 'fallback' },
     200,
-    { 'Cache-Control': 'public, max-age=60' }
+    { 'Cache-Control': 'no-store' }
   );
 };

@@ -21,6 +21,7 @@ import {
   ScanFace,
   Search,
   Shield,
+  SlidersHorizontal,
   Trash2,
   Trophy,
   Unlock,
@@ -32,6 +33,7 @@ import { useToast } from '../components/ToastProvider';
 import {
   AdminAlbum,
   AdminAlbumSource,
+  AdminAppSettings,
   AdminCapabilities,
   AdminMeResponse,
   AdminRole,
@@ -154,6 +156,11 @@ export function AdminPage() {
     [driveUrlsInput]
   );
 
+  const [appSettings, setAppSettings] = useState<AdminAppSettings>({
+    allow_all_albums: false,
+  });
+  const [settingsSaving, setSettingsSaving] = useState(false);
+
   const loadSession = useCallback(async () => {
     setLoading(true);
     try {
@@ -165,6 +172,17 @@ export function AdminPage() {
       setUser(null);
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ settings: AdminAppSettings }>('/api/admin/settings');
+      if (data.settings) {
+        setAppSettings(data.settings);
+      }
+    } catch {
+      // Giữ mặc định nếu chưa tải được
     }
   }, []);
 
@@ -194,6 +212,31 @@ export function AdminPage() {
     }
   }, []);
 
+  const handleToggleAllowAllAlbums = async () => {
+    if (!user || user.role !== 'super_admin' || settingsSaving) return;
+    const nextValue = !appSettings.allow_all_albums;
+    setSettingsSaving(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; settings: AdminAppSettings }>(
+        '/api/admin/settings',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ allow_all_albums: nextValue }),
+        }
+      );
+      setAppSettings(res.settings);
+      toast.success(
+        res.settings.allow_all_albums
+          ? 'Đã BẬT tùy chọn "Tất cả giải chạy" trên trang tìm ảnh.'
+          : 'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy" — VĐV sẽ chọn từng giải cụ thể.'
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không cập nhật được cài đặt.');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
   useEffect(() => {
     loadSession();
   }, [loadSession]);
@@ -201,10 +244,11 @@ export function AdminPage() {
   useEffect(() => {
     if (!user) return;
     loadAlbums();
+    loadSettings();
     if (user.role === 'super_admin') {
       loadUsers();
     }
-  }, [user, loadAlbums, loadUsers]);
+  }, [user, loadAlbums, loadSettings, loadUsers]);
 
   // Tự động cập nhật tiến trình mỗi 4 giây khi có giải hoặc nguồn Drive đang quét
   const hasActiveJob = albums.some(
@@ -776,6 +820,57 @@ export function AdminPage() {
     );
   };
 
+  const renderDisplaySettingsCard = () => {
+    const enabled = appSettings.allow_all_albums;
+    const isSuperAdmin = user.role === 'super_admin';
+    return (
+      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-[#E94E24]" />
+              <h2 className="text-sm font-extrabold text-[#111418]">
+                Tùy chọn &ldquo;Tất cả giải chạy&rdquo; trên trang tìm ảnh
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  enabled
+                    ? 'bg-[#E8F7F0] text-[#0D9459]'
+                    : 'bg-[#F1EFE9] text-[#5A6270]'
+                }`}
+              >
+                {enabled ? 'Đang hiển thị (Bật)' : 'Đang ẩn (Tắt)'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#5A6270]">
+              Khi <strong>Tắt (mặc định)</strong>, nút chọn &ldquo;Tất cả giải chạy&rdquo; sẽ bị ẩn
+              và VĐV chọn trực tiếp từng giải để tìm nhanh hơn, chính xác hơn (tối đa 500 ảnh/lần).
+              {!isSuperAdmin && ' (Chỉ Super Admin có quyền thay đổi cài đặt này.)'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label="Bật hoặc tắt tùy chọn Tất cả giải chạy"
+            disabled={!isSuperAdmin || settingsSaving}
+            onClick={handleToggleAllowAllAlbums}
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
+              enabled ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
+            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                enabled ? 'translate-x-7' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      </section>
+    );
+  };
+
   const renderMainContent = () => (
     <div className="space-y-5">
       {!capabilities.driveApiKeyReady && (
@@ -854,6 +949,8 @@ export function AdminPage() {
             </div>
           </div>
 
+          {renderDisplaySettingsCard()}
+
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
               <h2 className="mb-3 text-sm font-extrabold text-[#111418]">Trạng thái hạ tầng</h2>
@@ -914,6 +1011,8 @@ export function AdminPage() {
       {/* ================= TAB: ALBUM & NHIỀU LINK GOOGLE DRIVE ================= */}
       {activeTab === 'albums' && (
         <div className="space-y-5">
+          {renderDisplaySettingsCard()}
+
           {/* Form nạp 1 hoặc nhiều link Drive (tạo giải mới hoặc ghép vào giải có sẵn) */}
           <section
             ref={formSectionRef}
