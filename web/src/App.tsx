@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowUpDown,
   BookOpen,
   Camera,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Download,
@@ -21,6 +23,11 @@ import { SelfieUploader } from './components/SelfieUploader';
 import { PhotoGrid } from './components/PhotoGrid';
 import { LightboxModal } from './components/LightboxModal';
 import { SearchStage, SearchStepper } from './components/SearchStepper';
+import {
+  BatchDownloadBar,
+  MAX_SHARE_PHOTOS,
+  MAX_ZIP_PHOTOS,
+} from './components/BatchDownloadBar';
 import { useToast } from './components/ToastProvider';
 import {
   AlbumSummary,
@@ -58,6 +65,10 @@ export default function App() {
   const [searchStage, setSearchStage] = useState<SearchStage>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  // Chế độ chọn nhiều ảnh để tải ZIP / Lưu vào Thư viện Ảnh
+  const [selectMode, setSelectMode] = useState<boolean>(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const lastQueryParamsRef = useRef<{ album: string; threshold: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -168,6 +179,8 @@ export default function App() {
     async (rawFile: File) => {
       setErrorMessage(null);
       setLightboxIndex(null);
+      setSelectMode(false);
+      setSelectedIds(new Set());
       setMobileTab('search');
       setSearchStage('compressing');
 
@@ -187,12 +200,16 @@ export default function App() {
     setHasSearched(false);
     setErrorMessage(null);
     setLightboxIndex(null);
+    setSelectMode(false);
+    setSelectedIds(new Set());
     lastQueryParamsRef.current = null;
   }, []);
 
   const handleSelectAlbum = useCallback(
     (nextAlbum: string, fromMobileTab = false) => {
       setSelectedAlbum(nextAlbum);
+      setSelectMode(false);
+      setSelectedIds(new Set());
       if (fromMobileTab) {
         setMobileTab('search');
         toast.info(
@@ -217,6 +234,50 @@ export default function App() {
     }
     return copy;
   }, [results, sortMode]);
+
+  const handleToggleSelect = useCallback(
+    (driveFileId: string) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(driveFileId)) {
+          next.delete(driveFileId);
+          return next;
+        }
+        if (next.size >= MAX_ZIP_PHOTOS) {
+          toast.error(
+            `Giới hạn tối đa ${MAX_ZIP_PHOTOS} ảnh gốc cho mỗi lần tải để đảm bảo tốc độ ổn định trên 4G.`
+          );
+          return prev;
+        }
+        next.add(driveFileId);
+        return next;
+      });
+    },
+    [toast]
+  );
+
+  const handleSelectAllUpToLimit = useCallback(() => {
+    const capped = sortedResults.slice(0, MAX_ZIP_PHOTOS).map((r) => r.drive_file_id);
+    setSelectedIds(new Set(capped));
+    if (sortedResults.length > MAX_ZIP_PHOTOS) {
+      toast.info(
+        `Đã tự động chọn tối đa ${MAX_ZIP_PHOTOS}/${sortedResults.length} ảnh đầu tiên. Sau khi tải xong bạn có thể chọn tiếp các ảnh còn lại.`
+      );
+    }
+  }, [sortedResults, toast]);
+
+  const handleExitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  const orderedSelectedIds = useMemo(
+    () =>
+      sortedResults
+        .filter((r) => selectedIds.has(r.drive_file_id))
+        .map((r) => r.drive_file_id),
+    [sortedResults, selectedIds]
+  );
 
   const hasPendingThresholdChange = Boolean(
     selfie &&
@@ -276,7 +337,7 @@ export default function App() {
 
   // Nội dung khu vực kết quả ảnh (dùng chung Desktop Right + Mobile Tab Tìm ảnh)
   const renderGalleryContent = () => (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${selectMode ? 'pb-36 lg:pb-28' : ''}`}>
       <SearchStepper stage={searchStage} />
 
       {!isSearching && errorMessage && (
@@ -296,8 +357,8 @@ export default function App() {
 
       {!isSearching && hasSearched && !errorMessage && (
         <section aria-label="Kết quả ảnh chạy bộ" className="space-y-3.5">
-          {/* Toolbar kết quả + Sắp xếp */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+          {/* Toolbar kết quả + Chọn nhiều ảnh + Sắp xếp */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
             <div>
               <h2 className="text-sm font-extrabold text-[#111418] sm:text-base">
                 {sortedResults.length > 0 ? (
@@ -316,27 +377,67 @@ export default function App() {
               </p>
             </div>
 
-            {sortedResults.length > 1 && (
-              <div className="flex items-center gap-1.5">
-                <ArrowUpDown className="h-3.5 w-3.5 text-[#5A6270]" />
-                <select
-                  aria-label="Sắp xếp kết quả"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                  className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+            {sortedResults.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectMode) {
+                      handleExitSelectMode();
+                    } else {
+                      setSelectMode(true);
+                    }
+                  }}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    selectMode
+                      ? 'bg-[#111418] text-white'
+                      : 'border border-[#E94E24]/35 bg-[#FFF1EC] text-[#CC3D16] hover:bg-[#E94E24] hover:text-white'
+                  }`}
                 >
-                  <option value="score">Độ khớp cao nhất</option>
-                  <option value="time_asc">Thời gian: Sớm → Muộn</option>
-                  <option value="time_desc">Thời gian: Mới nhất</option>
-                </select>
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  <span>{selectMode ? 'Hủy chọn' : 'Chọn nhiều ảnh'}</span>
+                </button>
+
+                {sortedResults.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <ArrowUpDown className="h-3.5 w-3.5 text-[#5A6270]" />
+                    <select
+                      aria-label="Sắp xếp kết quả"
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                      className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                    >
+                      <option value="score">Độ khớp cao nhất</option>
+                      <option value="time_asc">Thời gian: Sớm → Muộn</option>
+                      <option value="time_desc">Thời gian: Mới nhất</option>
+                    </select>
+                  </div>
+                )}
               </div>
             )}
           </div>
+
+          {/* Cảnh báo giới hạn số lượng ảnh tải tối đa khi bật chế độ Chọn nhiều */}
+          {selectMode && sortedResults.length > 0 && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <p className="leading-relaxed">
+                <strong>Lưu ý giới hạn tải:</strong> Chạm vào từng ảnh để chọn. Tải file{' '}
+                <strong>ZIP</strong> tối đa <strong>{MAX_ZIP_PHOTOS} ảnh gốc/lần</strong> (~120 MB
+                để đảm bảo ổn định trên mạng 4G); tính năng{' '}
+                <strong>Lưu thẳng vào Thư viện Ảnh</strong> trên điện thoại hỗ trợ tối đa{' '}
+                <strong>{MAX_SHARE_PHOTOS} ảnh/lần</strong>.
+              </p>
+            </div>
+          )}
 
           {sortedResults.length > 0 ? (
             <PhotoGrid
               results={sortedResults}
               isSearching={false}
+              selectMode={selectMode}
+              selectedIds={selectedIds}
+              onToggleSelect={handleToggleSelect}
               onSelectPhoto={(idx) => setLightboxIndex(idx)}
             />
           ) : (
@@ -828,6 +929,17 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {selectMode && sortedResults.length > 0 && !isSearching && (
+        <BatchDownloadBar
+          selectedIds={orderedSelectedIds}
+          totalAvailable={sortedResults.length}
+          albumLabel={selectedAlbum === 'all' ? 'RunROOE' : selectedAlbum}
+          onSelectAll={handleSelectAllUpToLimit}
+          onClearSelection={() => setSelectedIds(new Set())}
+          onExitSelectMode={handleExitSelectMode}
+        />
+      )}
 
       <LightboxModal
         results={sortedResults}
