@@ -11,6 +11,7 @@ export interface AlbumPermissionSubject {
   access_token?: string;
   access_passcode?: string;
   created_by?: string;
+  collaborators?: string[];
 }
 
 export function isAdminOrOwner(
@@ -18,33 +19,43 @@ export function isAdminOrOwner(
   user: SessionUser | null
 ): boolean {
   if (!user) return false;
-  return user.role === 'super_admin' || user.username === (album.created_by || '');
+  if (user.role === 'super_admin') return true;
+  return (album.created_by || '').trim().toLowerCase() === user.username.trim().toLowerCase();
+}
+
+export function isAlbumCollaborator(
+  album: Pick<AlbumPermissionSubject, 'collaborators'>,
+  user: SessionUser | null
+): boolean {
+  if (!user || !Array.isArray(album.collaborators) || album.collaborators.length === 0) {
+    return false;
+  }
+  const uname = user.username.trim().toLowerCase();
+  return album.collaborators.some((c) => c.trim().toLowerCase() === uname);
 }
 
 export function canViewPrivateAlbum(
-  album: Pick<AlbumPermissionSubject, 'private_scope' | 'created_by'>,
+  album: Pick<AlbumPermissionSubject, 'private_scope' | 'created_by' | 'collaborators'>,
   user: SessionUser | null
 ): boolean {
   if (!user) return false;
   const scope = normalizePrivateScope(album.private_scope);
   if (scope === 'owner_only') {
-    return isAdminOrOwner(album, user);
+    return isAdminOrOwner(album, user) || isAlbumCollaborator(album, user);
   }
   return true;
 }
 
+/**
+ * Mô hình B (Tách biệt + Mời cộng tác):
+ * Trong trang Admin, chỉ Super Admin, người tạo giải (owner) hoặc cộng tác viên được mời
+ * mới nhìn thấy giải chạy và được phép nạp link Drive vào giải đó.
+ */
 export function canManageAlbum(
-  album: Pick<AlbumPermissionSubject, 'visibility' | 'private_scope' | 'created_by'>,
+  album: Pick<AlbumPermissionSubject, 'created_by' | 'collaborators'>,
   user: SessionUser
 ): boolean {
-  if (user.role === 'super_admin') return true;
-  if (
-    normalizeVisibility(album.visibility) === 'private' &&
-    normalizePrivateScope(album.private_scope) === 'owner_only'
-  ) {
-    return (album.created_by || '') === user.username;
-  }
-  return true;
+  return isAdminOrOwner(album, user) || isAlbumCollaborator(album, user);
 }
 
 export function isValidUnlistedKey(
@@ -68,7 +79,11 @@ export function canAccessAlbumMedia(
   const vis = normalizeVisibility(album.visibility);
   if (vis === 'public') return true;
   if (vis === 'unlisted') {
-    return isAdminOrOwner(album, user) || isValidUnlistedKey(album, providedKey);
+    return (
+      isAdminOrOwner(album, user) ||
+      isAlbumCollaborator(album, user) ||
+      isValidUnlistedKey(album, providedKey)
+    );
   }
   if (vis === 'private') {
     return canViewPrivateAlbum(album, user);

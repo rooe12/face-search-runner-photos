@@ -1,5 +1,5 @@
-import { Copy, Globe, ImagePlus, Link2, Loader2, Lock, Pin, RefreshCw, X } from 'lucide-react';
-import { AdminAlbum, AlbumVisibility, PrivateAlbumScope } from '../types';
+import { Copy, Globe, ImagePlus, Link2, Loader2, Lock, Pin, RefreshCw, Users, X } from 'lucide-react';
+import { AdminAlbum, AlbumVisibility, CollaboratorOption, PrivateAlbumScope } from '../types';
 
 interface AlbumEditModalProps {
   album: AdminAlbum;
@@ -11,6 +11,8 @@ interface AlbumEditModalProps {
   editVis: AlbumVisibility;
   editPasscode: string;
   editScope: PrivateAlbumScope;
+  editCollaborators: string[];
+  collaboratorOptions: CollaboratorOption[];
   visSaving: boolean;
   buildShareLink: (alb: AdminAlbum) => string;
   onClose: () => void;
@@ -23,6 +25,7 @@ interface AlbumEditModalProps {
   onVisChange: (v: AlbumVisibility) => void;
   onPasscodeChange: (v: string) => void;
   onScopeChange: (v: PrivateAlbumScope) => void;
+  onToggleCollaborator: (username: string) => void;
   onCopyShareLink: (alb: AdminAlbum) => void;
   onSave: (regenerateToken: boolean) => void;
 }
@@ -37,6 +40,8 @@ export function AlbumEditModal({
   editVis,
   editPasscode,
   editScope,
+  editCollaborators,
+  collaboratorOptions,
   visSaving,
   buildShareLink,
   onClose,
@@ -49,9 +54,15 @@ export function AlbumEditModal({
   onVisChange,
   onPasscodeChange,
   onScopeChange,
+  onToggleCollaborator,
   onCopyShareLink,
   onSave,
 }: AlbumEditModalProps) {
+  const ownerLower = (album.created_by || '').trim().toLowerCase();
+  const invitableUsers = collaboratorOptions.filter(
+    (u) => u.role !== 'super_admin' && u.username.toLowerCase() !== ownerLower
+  );
+  const selectedSet = new Set(editCollaborators.map((c) => c.toLowerCase()));
   return (
     <div
       role="dialog"
@@ -324,6 +335,56 @@ export function AlbumEditModal({
             </div>
           </div>
         )}
+
+        {/* Cộng tác viên được mời nạp ảnh vào giải (Mô hình B) */}
+        <div className="mt-4 space-y-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-[#E94E24]" />
+              <p className="text-xs font-bold text-[#111418]">
+                Cộng tác viên nạp ảnh ({editCollaborators.length})
+              </p>
+            </div>
+            <span className="text-[10px] font-semibold text-[#5A6270]">
+              Chủ giải: @{album.created_by || 'system'}
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#5A6270]">
+            Mặc định tài khoản khác không thấy giải này trong Admin. Tích chọn để mời nhiếp ảnh gia
+            cùng nạp link Drive (cộng tác viên chỉ quét lại được nguồn do mình nạp, không đổi cài
+            đặt hay xóa giải).
+          </p>
+          {invitableUsers.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-[#E8E6DF] bg-white px-3 py-2 text-[11px] text-[#5A6270]">
+              Chưa có tài khoản Nhiếp ảnh gia nào khác để mời.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {invitableUsers.map((u) => {
+                const checked = selectedSet.has(u.username.toLowerCase());
+                return (
+                  <label
+                    key={u.username}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                      checked
+                        ? 'border-[#E94E24] bg-[#FFF2EE] text-[#111418]'
+                        : 'border-[#E8E6DF] bg-white text-[#5A6270] hover:border-[#111418]/30'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggleCollaborator(u.username)}
+                      className="h-3.5 w-3.5 accent-[#E94E24]"
+                    />
+                    <span className="truncate max-w-[140px]">{u.display_name}</span>
+                    <span className="font-mono text-[10px] text-[#5A6270]">@{u.username}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <div className="mt-5 flex items-center justify-end gap-2">
           <button

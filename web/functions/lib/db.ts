@@ -106,12 +106,23 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
         reset_at INTEGER NOT NULL
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS album_collaborators (
+        album_id INTEGER NOT NULL,
+        username TEXT NOT NULL COLLATE NOCASE,
+        added_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (album_id, username),
+        FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
+      )
+    `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_albums_status ON albums(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_album ON album_sources(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_status ON album_sources(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_indexed_files_album ON indexed_files(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_lookup ON photo_bibs(album_id, bib_number)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_number ON photo_bibs(bib_number)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_collaborators_user ON album_collaborators(username)`),
   ]);
 
   // Nâng cấp an toàn cột source_id cho bảng indexed_files cũ nếu chưa có
@@ -394,6 +405,7 @@ export interface AlbumAccessMeta {
   access_passcode: string;
   private_scope: PrivateAlbumScope;
   created_by: string;
+  collaborators: string[];
 }
 
 const MAX_INLINE_COVER_CHARS = 320_000; // ~240KB binary WebP/JPEG tối đa
@@ -599,6 +611,23 @@ export async function checkRateLimit(
   }
 }
 
+export async function getAlbumCollaborators(
+  db: D1Database | undefined,
+  albumId: number
+): Promise<string[]> {
+  if (!db) return [];
+  try {
+    await ensureAdminSchema(db);
+    const { results } = await db
+      .prepare('SELECT username FROM album_collaborators WHERE album_id = ? ORDER BY username ASC')
+      .bind(albumId)
+      .all<{ username: string }>();
+    return (results || []).map((r) => (r.username || '').trim().toLowerCase()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function getAlbumAccessMap(
   db: D1Database | undefined
 ): Promise<Map<string, AlbumAccessMeta>> {
@@ -607,32 +636,47 @@ export async function getAlbumAccessMap(
 
   try {
     await ensureAdminSchema(db);
-    const { results } = await db
-      .prepare(
-        `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
-                total_photos, indexed_photos,
-                CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
-                visibility, access_token, access_passcode, private_scope, created_by
-         FROM albums`
-      )
-      .all<{
-        id: number;
-        album_name: string;
-        display_name: string;
-        event_date: string;
-        is_pinned: number;
-        updated_at: string;
-        total_photos: number;
-        indexed_photos: number;
-        cover_ref: string;
-        visibility: string;
-        access_token: string;
-        access_passcode: string;
-        private_scope: string;
-        created_by: string;
-      }>();
+    const [albumsRes, collabRes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
+                  total_photos, indexed_photos,
+                  CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
+                  visibility, access_token, access_passcode, private_scope, created_by
+           FROM albums`
+        )
+        .all<{
+          id: number;
+          album_name: string;
+          display_name: string;
+          event_date: string;
+          is_pinned: number;
+          updated_at: string;
+          total_photos: number;
+          indexed_photos: number;
+          cover_ref: string;
+          visibility: string;
+          access_token: string;
+          access_passcode: string;
+          private_scope: string;
+          created_by: string;
+        }>(),
+      db
+        .prepare('SELECT album_id, username FROM album_collaborators ORDER BY username ASC')
+        .all<{ album_id: number; username: string }>()
+        .catch(() => ({ results: [] as Array<{ album_id: number; username: string }> })),
+    ]);
 
-    for (const row of results || []) {
+    const collabByAlbum = new Map<number, string[]>();
+    for (const c of collabRes.results || []) {
+      const uname = (c.username || '').trim().toLowerCase();
+      if (!uname) continue;
+      const list = collabByAlbum.get(c.album_id) || [];
+      list.push(uname);
+      collabByAlbum.set(c.album_id, list);
+    }
+
+    for (const row of albumsRes.results || []) {
       map.set(row.album_name, {
         id: row.id,
         album_name: row.album_name,
@@ -648,6 +692,7 @@ export async function getAlbumAccessMap(
         access_passcode: row.access_passcode || '',
         private_scope: normalizePrivateScope(row.private_scope),
         created_by: row.created_by || '',
+        collaborators: collabByAlbum.get(row.id) || [],
       });
     }
   } catch {

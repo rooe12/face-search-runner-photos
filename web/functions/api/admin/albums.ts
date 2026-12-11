@@ -10,6 +10,7 @@ import {
   PrivateAlbumScope,
   extractMultipleDriveFolderIds,
   generateAccessToken,
+  getAlbumCollaborators,
   getAppSettings,
   normalizeCoverInput,
   normalizeEventDate,
@@ -19,7 +20,7 @@ import {
   resolvePublicCoverUrl,
 } from '../../lib/db';
 import { requireAdmin } from '../../lib/auth';
-import { canManageAlbum } from '../../lib/access';
+import { canManageAlbum, isAdminOrOwner } from '../../lib/access';
 import { fetchPineconeStats, getPineconeConfig } from '../../lib/pinecone';
 import { triggerModalIndexSource } from '../../lib/indexer';
 
@@ -77,7 +78,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
 
-  const [dbAlbums, dbSources, bibCounts, pcStats] = await Promise.all([
+  const [dbAlbums, dbSources, bibCounts, dbCollaborators, pcStats] = await Promise.all([
     env.ADMIN_DB!.prepare(
       `SELECT id, album_name, display_name, event_date, is_pinned,
               CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
@@ -95,6 +96,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     )
       .all<{ album_id: number; cnt: number }>()
       .catch(() => ({ results: [] as Array<{ album_id: number; cnt: number }> })),
+    env.ADMIN_DB!.prepare(
+      'SELECT album_id, username FROM album_collaborators ORDER BY username ASC'
+    )
+      .all<{ album_id: number; username: string }>()
+      .catch(() => ({ results: [] as Array<{ album_id: number; username: string }> })),
     fetchPineconeStats(env),
   ]);
 
@@ -138,6 +144,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     sourcesByAlbum.set(src.album_id, list);
   }
 
+  const collabByAlbum = new Map<number, string[]>();
+  for (const c of dbCollaborators.results || []) {
+    const uname = (c.username || '').trim().toLowerCase();
+    if (!uname) continue;
+    const list = collabByAlbum.get(c.album_id) || [];
+    list.push(uname);
+    collabByAlbum.set(c.album_id, list);
+  }
+
   const bibCountByAlbum = new Map<number, number>();
   let totalBibs = 0;
   for (const b of bibCounts.results || []) {
@@ -145,11 +160,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     totalBibs += b.cnt || 0;
   }
 
-  // Nếu tài khoản là photographer, ẩn các giải riêng tư (owner_only) của người khác
-  const visibleRows = rows.filter((row) => canManageAlbum(row, auth.user));
+  // Mô hình B: Chỉ hiển thị giải do chính mình tạo hoặc được mời cộng tác (Super Admin thấy tất cả)
+  const visibleRows = rows.filter((row) =>
+    canManageAlbum({ created_by: row.created_by, collaborators: collabByAlbum.get(row.id) || [] }, auth.user)
+  );
 
   const enriched = visibleRows.map((row) => {
     const { cover_ref, ...rest } = row;
+    const ownerOrAdmin = isAdminOrOwner(row, auth.user);
+    const collaborators = collabByAlbum.get(row.id) || [];
     return {
       ...rest,
       display_name: (row.display_name || '').trim(),
@@ -159,15 +178,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         row.id,
         cover_ref || '',
         row.updated_at,
-        row.access_token || ''
+        ownerOrAdmin ? row.access_token || '' : ''
       ),
       visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
-      access_token: row.access_token || '',
-      access_passcode: row.access_passcode || '',
+      access_token: ownerOrAdmin ? row.access_token || '' : '',
+      access_passcode: ownerOrAdmin ? row.access_passcode || '' : '',
       private_scope: normalizePrivateScope(row.private_scope) as PrivateAlbumScope,
       pinecone_faces: pineconeNamespaces[row.album_name] ?? 0,
       bib_count: bibCountByAlbum.get(row.id) ?? 0,
       sources: sourcesByAlbum.get(row.id) || [],
+      collaborators,
+      is_owner: ownerOrAdmin,
     };
   });
 
@@ -281,8 +302,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   // Kiểm tra quyền quản lý đồng nhất cho MỌI nhánh tìm thấy album sẵn có
-  if (album && !canManageAlbum(album, auth.user)) {
-    return errorResponse('Bạn không có quyền thêm link vào giải riêng tư này.', 403, 'FORBIDDEN');
+  if (album) {
+    const albumCollabs = await getAlbumCollaborators(env.ADMIN_DB, album.id);
+    if (!canManageAlbum({ created_by: album.created_by, collaborators: albumCollabs }, auth.user)) {
+      return errorResponse(
+        'Bạn không có quyền thêm link vào giải chạy này (chỉ chủ giải hoặc cộng tác viên được mời).',
+        403,
+        'FORBIDDEN'
+      );
+    }
   }
 
   let autoResolveAlbumName = false;
@@ -314,7 +342,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         requestedPrivateScope
       )
       .first<AlbumRow>();
-  } else if (normalizedCover) {
+  } else if (normalizedCover && isAdminOrOwner(album, auth.user)) {
     await env.ADMIN_DB!.prepare(
       `UPDATE albums SET cover_image = ?, updated_at = datetime('now') WHERE id = ?`
     )

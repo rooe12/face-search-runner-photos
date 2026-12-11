@@ -54,6 +54,7 @@ import {
   AdminRole,
   AdminUser,
   AlbumVisibility,
+  CollaboratorOption,
   PineconeQuotaInfo,
   PrivateAlbumScope,
 } from './types';
@@ -146,6 +147,8 @@ export function AdminPage() {
   const [editVis, setEditVis] = useState<AlbumVisibility>('public');
   const [editPasscode, setEditPasscode] = useState('');
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
+  const [editCollaborators, setEditCollaborators] = useState<string[]>([]);
+  const [collaboratorOptions, setCollaboratorOptions] = useState<CollaboratorOption[]>([]);
   const [visSaving, setVisSaving] = useState(false);
 
   const loadSession = useCallback(async (silent = false) => {
@@ -205,6 +208,17 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadCollaborators = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ collaborators: CollaboratorOption[] }>(
+        '/api/admin/collaborators'
+      );
+      setCollaboratorOptions(data.collaborators || []);
+    } catch {
+      setCollaboratorOptions([]);
+    }
+  }, []);
+
   const handleToggleSetting = async (key: 'allow_all_albums' | 'enable_bib_search') => {
     if (!user || user.role !== 'super_admin' || settingsSaving) return;
     const nextValue = !appSettings[key];
@@ -246,6 +260,7 @@ export function AdminPage() {
     if (!user) return;
     loadAlbums();
     loadSettings();
+    loadCollaborators();
     if (user.role === 'super_admin') {
       loadUsers();
     }
@@ -452,6 +467,14 @@ export function AdminPage() {
     setEditVis(album.visibility || 'public');
     setEditPasscode(album.access_passcode || '');
     setEditScope(album.private_scope || 'all_accounts');
+    setEditCollaborators(album.collaborators || []);
+  };
+
+  const handleToggleCollaborator = (username: string) => {
+    const uname = username.trim().toLowerCase();
+    setEditCollaborators((prev) =>
+      prev.includes(uname) ? prev.filter((u) => u !== uname) : [...prev, uname]
+    );
   };
 
   const handleSaveVisibility = async (regenerateToken = false) => {
@@ -466,6 +489,7 @@ export function AdminPage() {
         access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
         private_scope: editScope,
         regenerate_token: regenerateToken,
+        collaborators: editCollaborators,
       };
       if (editCoverDirty) {
         patchPayload.cover_image = editCoverImage.trim();
@@ -481,6 +505,7 @@ export function AdminPage() {
         access_token: string;
         access_passcode: string;
         private_scope: PrivateAlbumScope;
+        collaborators?: string[];
       }>(`/api/admin/albums/${editingVisAlbum.id}`, {
         method: 'PATCH',
         body: JSON.stringify(patchPayload),
@@ -496,6 +521,7 @@ export function AdminPage() {
         access_token: res.access_token,
         access_passcode: res.access_passcode,
         private_scope: res.private_scope,
+        collaborators: res.collaborators ?? editCollaborators,
       };
       setAlbums((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
 
@@ -864,17 +890,21 @@ export function AdminPage() {
                   Drive
                 </a>
 
-                {src.status !== 'indexing' && src.status !== 'queued' && (
-                  <button
-                    type="button"
-                    disabled={isSrcBusy}
-                    onClick={() => handleResyncAlbum(alb, src)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#CC3D16] disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${isSrcBusy ? 'animate-spin' : ''}`} />
-                    Quét lại
-                  </button>
-                )}
+                {src.status !== 'indexing' &&
+                  src.status !== 'queued' &&
+                  (user.role === 'super_admin' ||
+                    alb.created_by === user.username ||
+                    src.created_by === user.username) && (
+                    <button
+                      type="button"
+                      disabled={isSrcBusy}
+                      onClick={() => handleResyncAlbum(alb, src)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#CC3D16] disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${isSrcBusy ? 'animate-spin' : ''}`} />
+                      Quét lại
+                    </button>
+                  )}
 
                 {user.role === 'super_admin' && (
                   <button
@@ -1670,6 +1700,22 @@ export function AdminPage() {
                                       {alb.display_name || alb.album_name}
                                     </p>
                                     <VisibilityBadge album={alb} />
+                                    {user.role !== 'super_admin' &&
+                                      alb.created_by !== user.username && (
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200">
+                                          <Users className="h-2.5 w-2.5" />
+                                          Cộng tác
+                                        </span>
+                                      )}
+                                    {(alb.collaborators?.length || 0) > 0 && (
+                                      <span
+                                        title={`Cộng tác viên: ${alb.collaborators?.map((c) => '@' + c).join(', ')}`}
+                                        className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#5A6270]"
+                                      >
+                                        <Users className="h-2.5 w-2.5" />
+                                        {alb.collaborators?.length} CTV
+                                      </span>
+                                    )}
                                   </div>
                                   <p className="mt-0.5 text-[11px] text-[#5A6270]">
                                     <span className="font-semibold text-[#E94E24]">
@@ -1875,6 +1921,18 @@ export function AdminPage() {
                             </h3>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <VisibilityBadge album={alb} />
+                              {user.role !== 'super_admin' && alb.created_by !== user.username && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200">
+                                  <Users className="h-2.5 w-2.5" />
+                                  Cộng tác
+                                </span>
+                              )}
+                              {(alb.collaborators?.length || 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#5A6270]">
+                                  <Users className="h-2.5 w-2.5" />
+                                  {alb.collaborators?.length} CTV
+                                </span>
+                              )}
                               <span className="text-[11px] tabular-nums text-[#5A6270]">
                                 <strong className="text-[#E94E24]">{sourceCount} link</strong> •{' '}
                                 {(alb.total_photos || alb.indexed_photos) > 0 ? (
@@ -2179,6 +2237,8 @@ export function AdminPage() {
           editVis={editVis}
           editPasscode={editPasscode}
           editScope={editScope}
+          editCollaborators={editCollaborators}
+          collaboratorOptions={collaboratorOptions}
           visSaving={visSaving}
           buildShareLink={buildShareLink}
           onClose={() => setEditingVisAlbum(null)}
@@ -2197,6 +2257,7 @@ export function AdminPage() {
           onVisChange={setEditVis}
           onPasscodeChange={setEditPasscode}
           onScopeChange={setEditScope}
+          onToggleCollaborator={handleToggleCollaborator}
           onCopyShareLink={handleCopyShareLink}
           onSave={handleSaveVisibility}
         />

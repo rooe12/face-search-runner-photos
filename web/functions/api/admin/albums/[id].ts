@@ -9,6 +9,7 @@ import {
   AlbumVisibility,
   PrivateAlbumScope,
   generateAccessToken,
+  getAlbumCollaborators,
   getAppSettings,
   normalizeCoverInput,
   normalizeEventDate,
@@ -51,6 +52,7 @@ interface AlbumSourceRow {
   drive_folder_id: string;
   drive_url: string;
   status: string;
+  created_by?: string;
 }
 
 // PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, chế độ hiển thị
@@ -88,6 +90,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     access_passcode?: string;
     private_scope?: PrivateAlbumScope;
     regenerate_token?: boolean;
+    collaborators?: string[];
   }>(request);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
@@ -165,6 +168,44 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     )
     .run();
 
+  let savedCollaborators: string[] | undefined;
+  if (Array.isArray(body.collaborators)) {
+    const ownerLower = (album.created_by || '').trim().toLowerCase();
+    const requestedSet = new Set(
+      body.collaborators
+        .filter((u): u is string => typeof u === 'string')
+        .map((u) => u.trim().toLowerCase())
+        .filter((u) => u.length >= 3 && u.length <= 32 && u !== ownerLower)
+    );
+
+    let validUsers: string[] = [];
+    if (requestedSet.size > 0) {
+      const { results } = await env.ADMIN_DB!.prepare(
+        'SELECT username FROM users WHERE is_active = 1'
+      ).all<{ username: string }>();
+      const activeSet = new Set(
+        (results || []).map((r) => (r.username || '').trim().toLowerCase())
+      );
+      validUsers = Array.from(requestedSet)
+        .filter((u) => activeSet.has(u))
+        .sort();
+    }
+
+    const stmts: D1PreparedStatement[] = [
+      env.ADMIN_DB!.prepare('DELETE FROM album_collaborators WHERE album_id = ?').bind(album.id),
+      ...validUsers.map((uname) =>
+        env.ADMIN_DB!.prepare(
+          `INSERT OR IGNORE INTO album_collaborators (album_id, username, added_by)
+           VALUES (?, ?, ?)`
+        ).bind(album.id, uname, auth.user.username)
+      ),
+    ];
+    await env.ADMIN_DB!.batch(stmts);
+    savedCollaborators = validUsers;
+  } else {
+    savedCollaborators = await getAlbumCollaborators(env.ADMIN_DB, album.id);
+  }
+
   return jsonResponse({
     ok: true,
     album_id: album.id,
@@ -177,6 +218,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',
     private_scope: nextPrivateScope,
+    collaborators: savedCollaborators,
   });
 };
 
@@ -198,8 +240,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     return errorResponse('Không tìm thấy giải chạy.', 404);
   }
 
-  if (!canManageAlbum(album, auth.user)) {
-    return errorResponse('Bạn không có quyền thao tác với giải riêng tư này.', 403, 'FORBIDDEN');
+  const albumCollabs = await getAlbumCollaborators(env.ADMIN_DB, album.id);
+  const ownerOrAdmin = isAdminOrOwner(album, auth.user);
+  if (!canManageAlbum({ created_by: album.created_by, collaborators: albumCollabs }, auth.user)) {
+    return errorResponse('Bạn không có quyền thao tác với giải chạy này.', 403, 'FORBIDDEN');
   }
 
   let body: { source_id?: number; rescan_bibs?: boolean } = {};
@@ -224,6 +268,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     return errorResponse('Thiếu cấu hình Pinecone trên Cloudflare Pages.', 500, 'MISSING_ENV');
   }
 
+  const currentUserLower = auth.user.username.trim().toLowerCase();
   let targetSources: AlbumSourceRow[] = [];
   if (body.source_id && Number.isInteger(Number(body.source_id))) {
     const one = await env.ADMIN_DB!.prepare(
@@ -234,6 +279,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     if (!one) {
       return errorResponse('Không tìm thấy nguồn Google Drive cần quét.', 404);
     }
+    if (!ownerOrAdmin && (one.created_by || '').trim().toLowerCase() !== currentUserLower) {
+      return errorResponse(
+        'Cộng tác viên chỉ được phép quét lại nguồn Google Drive do chính mình nạp.',
+        403,
+        'FORBIDDEN'
+      );
+    }
     targetSources = [one];
   } else {
     const all = await env.ADMIN_DB!.prepare(
@@ -241,12 +293,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     )
       .bind(album.id)
       .all<AlbumSourceRow>();
-    targetSources = all.results || [];
+    const allRows = all.results || [];
+    targetSources = ownerOrAdmin
+      ? allRows
+      : allRows.filter((s) => (s.created_by || '').trim().toLowerCase() === currentUserLower);
   }
 
   if (targetSources.length === 0) {
     return errorResponse(
-      'Giải chạy này chưa gắn link Google Drive nào. Hãy bấm "+ Thêm link" để nạp link Drive vào giải.',
+      ownerOrAdmin
+        ? 'Giải chạy này chưa gắn link Google Drive nào. Hãy bấm "+ Thêm link" để nạp link Drive vào giải.'
+        : 'Bạn chưa nạp link Google Drive nào vào giải này để quét lại.',
       400
     );
   }
@@ -394,6 +451,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   await deletePineconeNamespace(env, album.album_name);
 
   await env.ADMIN_DB!.batch([
+    env.ADMIN_DB!.prepare('DELETE FROM album_collaborators WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM photo_bibs WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM indexed_files WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM album_sources WHERE album_id = ?').bind(album.id),

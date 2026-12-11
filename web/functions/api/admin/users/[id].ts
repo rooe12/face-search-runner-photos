@@ -81,6 +81,19 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     return errorResponse('Không thể tự xóa tài khoản đang đăng nhập.', 400);
   }
 
-  await env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId).run();
+  const targetUser = await env.ADMIN_DB!.prepare('SELECT username FROM users WHERE id = ?')
+    .bind(targetId)
+    .first<{ username: string }>();
+
+  if (targetUser?.username) {
+    await env.ADMIN_DB!.batch([
+      env.ADMIN_DB!.prepare('DELETE FROM album_collaborators WHERE username = ?').bind(
+        targetUser.username
+      ),
+      env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId),
+    ]);
+  } else {
+    await env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId).run();
+  }
   return jsonResponse({ ok: true });
 };

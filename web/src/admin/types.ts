@@ -48,6 +48,12 @@ export interface AdminAlbumSource {
 export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
 
+export interface CollaboratorOption {
+  username: string;
+  display_name: string;
+  role: AdminRole;
+}
+
 export interface AdminAlbum {
   id: number;
   album_name: string;
@@ -76,6 +82,8 @@ export interface AdminAlbum {
   pinecone_faces: number;
   bib_count: number;
   sources: AdminAlbumSource[];
+  collaborators?: string[];
+  is_owner?: boolean;
 }
 
 export interface PineconeQuotaInfo {
