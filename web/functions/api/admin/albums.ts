@@ -199,12 +199,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   return jsonResponse({
     albums: enriched,
-    pinecone_quota: {
-      total_vectors: pcStats.totalVectors,
-      estimated_capacity: PINECONE_FREE_ESTIMATED_CAPACITY,
-      usage_percent: usagePercent,
-      total_bibs: totalBibs,
-    },
+    ...(auth.user.role === 'super_admin'
+      ? {
+          pinecone_quota: {
+            total_vectors: pcStats.totalVectors,
+            estimated_capacity: PINECONE_FREE_ESTIMATED_CAPACITY,
+            usage_percent: usagePercent,
+            total_bibs: totalBibs,
+          },
+        }
+      : {}),
   });
 };
 
@@ -305,6 +309,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (album) {
     const albumCollabs = await getAlbumCollaborators(env.ADMIN_DB, album.id);
     if (!canManageAlbum({ created_by: album.created_by, collaborators: albumCollabs }, auth.user)) {
+      if (!body.album_id) {
+        return errorResponse(
+          'Tên giải (hoặc thư mục Drive) này đã tồn tại trên hệ thống. Vui lòng đặt tên khác (ví dụ thêm ngày hoặc tên CLB) hoặc nhờ chủ giải mời bạn làm cộng tác viên.',
+          409,
+          'ALBUM_NAME_TAKEN'
+        );
+      }
       return errorResponse(
         'Bạn không có quyền thêm link vào giải chạy này (chỉ chủ giải hoặc cộng tác viên được mời).',
         403,

@@ -147,6 +147,7 @@ export function AdminPage() {
   const [editVis, setEditVis] = useState<AlbumVisibility>('public');
   const [editPasscode, setEditPasscode] = useState('');
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
+  const [editOwner, setEditOwner] = useState('');
   const [editCollaborators, setEditCollaborators] = useState<string[]>([]);
   const [collaboratorOptions, setCollaboratorOptions] = useState<CollaboratorOption[]>([]);
   const [visSaving, setVisSaving] = useState(false);
@@ -467,6 +468,7 @@ export function AdminPage() {
     setEditVis(album.visibility || 'public');
     setEditPasscode(album.access_passcode || '');
     setEditScope(album.private_scope || 'all_accounts');
+    setEditOwner(album.created_by || '');
     setEditCollaborators(album.collaborators || []);
   };
 
@@ -491,6 +493,9 @@ export function AdminPage() {
         regenerate_token: regenerateToken,
         collaborators: editCollaborators,
       };
+      if (user?.role === 'super_admin' && editOwner.trim()) {
+        patchPayload.created_by = editOwner.trim();
+      }
       if (editCoverDirty) {
         patchPayload.cover_image = editCoverImage.trim();
       }
@@ -505,6 +510,7 @@ export function AdminPage() {
         access_token: string;
         access_passcode: string;
         private_scope: PrivateAlbumScope;
+        created_by?: string;
         collaborators?: string[];
       }>(`/api/admin/albums/${editingVisAlbum.id}`, {
         method: 'PATCH',
@@ -521,6 +527,7 @@ export function AdminPage() {
         access_token: res.access_token,
         access_passcode: res.access_passcode,
         private_scope: res.private_scope,
+        created_by: res.created_by ?? editingVisAlbum.created_by,
         collaborators: res.collaborators ?? editCollaborators,
       };
       setAlbums((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
@@ -1154,9 +1161,9 @@ export function AdminPage() {
             </div>
           </div>
 
-          {renderPineconeQuotaCard()}
+          {user.role === 'super_admin' && renderPineconeQuotaCard()}
 
-          {renderDisplaySettingsCard()}
+          {user.role === 'super_admin' && renderDisplaySettingsCard()}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
@@ -1659,6 +1666,13 @@ export function AdminPage() {
                       const isBusy = busyKey === `alb-${alb.id}`;
                       const isExpanded = expandedAlbumIds.has(alb.id);
                       const sourceCount = alb.sources?.length || 0;
+                      const isAlbumOwnerOrAdmin =
+                        user.role === 'super_admin' || alb.created_by === user.username;
+                      const canShowQr =
+                        alb.visibility !== 'unlisted' || Boolean(alb.access_token);
+                      const hasResyncableSources = isAlbumOwnerOrAdmin
+                        ? sourceCount > 0
+                        : (alb.sources || []).some((s) => s.created_by === user.username);
 
                       return (
                         <Fragment key={alb.id}>
@@ -1770,14 +1784,16 @@ export function AdminPage() {
 
                             <td className="px-4 py-3.5 text-right">
                               <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setQrAlbum(alb)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
-                                >
-                                  <QrCode className="h-3 w-3 text-[#E94E24]" />
-                                  Mã QR
-                                </button>
+                                {canShowQr && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setQrAlbum(alb)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
+                                  >
+                                    <QrCode className="h-3 w-3 text-[#E94E24]" />
+                                    Mã QR
+                                  </button>
+                                )}
 
                                 {alb.visibility === 'unlisted' && alb.access_token && (
                                   <button
@@ -1790,8 +1806,7 @@ export function AdminPage() {
                                   </button>
                                 )}
 
-                                {(user.role === 'super_admin' ||
-                                  alb.created_by === user.username) && (
+                                {isAlbumOwnerOrAdmin && (
                                   <button
                                     type="button"
                                     onClick={() => handleOpenVisibilityModal(alb)}
@@ -1812,7 +1827,7 @@ export function AdminPage() {
                                 </button>
 
                                 {appSettings.enable_bib_search &&
-                                  sourceCount > 0 &&
+                                  hasResyncableSources &&
                                   alb.status !== 'indexing' &&
                                   alb.status !== 'queued' && (
                                     <button
@@ -1822,11 +1837,11 @@ export function AdminPage() {
                                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
                                     >
                                       <Hash className="h-3 w-3" />
-                                      Quét BIB
+                                      {isAlbumOwnerOrAdmin ? 'Quét BIB' : 'Quét BIB của tôi'}
                                     </button>
                                   )}
 
-                                {sourceCount > 0 &&
+                                {hasResyncableSources &&
                                   alb.status !== 'indexing' &&
                                   alb.status !== 'queued' && (
                                     <button
@@ -1838,7 +1853,7 @@ export function AdminPage() {
                                       <RefreshCw
                                         className={`h-3 w-3 ${isBusy ? 'animate-spin' : ''}`}
                                       />
-                                      Quét cả giải
+                                      {isAlbumOwnerOrAdmin ? 'Quét cả giải' : 'Quét link của tôi'}
                                     </button>
                                   )}
 
@@ -1882,6 +1897,12 @@ export function AdminPage() {
                   const isBusy = busyKey === `alb-${alb.id}`;
                   const isExpanded = expandedAlbumIds.has(alb.id);
                   const sourceCount = alb.sources?.length || 0;
+                  const isAlbumOwnerOrAdmin =
+                    user.role === 'super_admin' || alb.created_by === user.username;
+                  const canShowQr = alb.visibility !== 'unlisted' || Boolean(alb.access_token);
+                  const hasResyncableSources = isAlbumOwnerOrAdmin
+                    ? sourceCount > 0
+                    : (alb.sources || []).some((s) => s.created_by === user.username);
 
                   return (
                     <div
@@ -1968,14 +1989,16 @@ export function AdminPage() {
                       )}
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
-                        <button
-                          type="button"
-                          onClick={() => setQrAlbum(alb)}
-                          className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
-                        >
-                          <QrCode className="h-3.5 w-3.5 text-[#E94E24]" />
-                          QR
-                        </button>
+                        {canShowQr && (
+                          <button
+                            type="button"
+                            onClick={() => setQrAlbum(alb)}
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
+                          >
+                            <QrCode className="h-3.5 w-3.5 text-[#E94E24]" />
+                            QR
+                          </button>
+                        )}
 
                         {alb.visibility === 'unlisted' && alb.access_token && (
                           <button
@@ -1988,7 +2011,7 @@ export function AdminPage() {
                           </button>
                         )}
 
-                        {(user.role === 'super_admin' || alb.created_by === user.username) && (
+                        {isAlbumOwnerOrAdmin && (
                           <button
                             type="button"
                             onClick={() => handleOpenVisibilityModal(alb)}
@@ -2009,7 +2032,7 @@ export function AdminPage() {
                         </button>
 
                         {appSettings.enable_bib_search &&
-                          sourceCount > 0 &&
+                          hasResyncableSources &&
                           alb.status !== 'indexing' &&
                           alb.status !== 'queued' && (
                             <button
@@ -2019,11 +2042,11 @@ export function AdminPage() {
                               className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950"
                             >
                               <Hash className="h-3.5 w-3.5" />
-                              Quét BIB
+                              {isAlbumOwnerOrAdmin ? 'Quét BIB' : 'BIB của tôi'}
                             </button>
                           )}
 
-                        {sourceCount > 0 &&
+                        {hasResyncableSources &&
                           alb.status !== 'indexing' &&
                           alb.status !== 'queued' && (
                             <button
@@ -2035,7 +2058,7 @@ export function AdminPage() {
                               <RefreshCw
                                 className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`}
                               />
-                              Quét lại
+                              {isAlbumOwnerOrAdmin ? 'Quét lại' : 'Quét link của tôi'}
                             </button>
                           )}
 
@@ -2229,6 +2252,8 @@ export function AdminPage() {
       {editingVisAlbum && (
         <AlbumEditModal
           album={editingVisAlbum}
+          isSuperAdmin={user.role === 'super_admin'}
+          editOwner={editOwner}
           editDisplayName={editDisplayName}
           editEventDate={editEventDate}
           editIsPinned={editIsPinned}
@@ -2242,6 +2267,11 @@ export function AdminPage() {
           visSaving={visSaving}
           buildShareLink={buildShareLink}
           onClose={() => setEditingVisAlbum(null)}
+          onOwnerChange={(nextOwner) => {
+            setEditOwner(nextOwner);
+            const nextLower = nextOwner.trim().toLowerCase();
+            setEditCollaborators((prev) => prev.filter((c) => c.toLowerCase() !== nextLower));
+          }}
           onDisplayNameChange={setEditDisplayName}
           onEventDateChange={setEditEventDate}
           onIsPinnedChange={setEditIsPinned}

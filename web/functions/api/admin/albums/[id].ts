@@ -91,9 +91,32 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     private_scope?: PrivateAlbumScope;
     regenerate_token?: boolean;
     collaborators?: string[];
+    created_by?: string;
   }>(request);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
+
+  let nextCreatedBy = (album.created_by || '').trim();
+  if (
+    auth.user.role === 'super_admin' &&
+    typeof body.created_by === 'string' &&
+    body.created_by.trim() !== '' &&
+    body.created_by.trim().toLowerCase() !== nextCreatedBy.toLowerCase()
+  ) {
+    const requestedOwner = body.created_by.trim().toLowerCase();
+    const targetOwner = await env.ADMIN_DB!.prepare(
+      'SELECT username FROM users WHERE LOWER(username) = ? AND is_active = 1'
+    )
+      .bind(requestedOwner)
+      .first<{ username: string }>();
+    if (!targetOwner) {
+      return errorResponse(
+        `Không tìm thấy tài khoản chủ giải mới "@${requestedOwner}" đang hoạt động.`,
+        400
+      );
+    }
+    nextCreatedBy = targetOwner.username;
+  }
 
   const nextDisplayName =
     body.display_name !== undefined
@@ -152,6 +175,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
          access_token = ?,
          access_passcode = ?,
          private_scope = ?,
+         created_by = ?,
          updated_at = datetime('now')
      WHERE id = ?`
   )
@@ -164,13 +188,14 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       nextToken,
       nextVisibility === 'unlisted' ? nextPasscode : '',
       nextPrivateScope,
+      nextCreatedBy,
       album.id
     )
     .run();
 
+  const ownerLower = nextCreatedBy.trim().toLowerCase();
   let savedCollaborators: string[] | undefined;
   if (Array.isArray(body.collaborators)) {
-    const ownerLower = (album.created_by || '').trim().toLowerCase();
     const requestedSet = new Set(
       body.collaborators
         .filter((u): u is string => typeof u === 'string')
@@ -203,6 +228,14 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     await env.ADMIN_DB!.batch(stmts);
     savedCollaborators = validUsers;
   } else {
+    // Nếu đổi chủ giải mà không gửi mảng collaborators -> gỡ chủ giải mới khỏi danh sách cộng tác viên (nếu có)
+    if (nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()) {
+      await env.ADMIN_DB!.prepare(
+        'DELETE FROM album_collaborators WHERE album_id = ? AND LOWER(username) = ?'
+      )
+        .bind(album.id, ownerLower)
+        .run();
+    }
     savedCollaborators = await getAlbumCollaborators(env.ADMIN_DB, album.id);
   }
 
@@ -218,6 +251,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',
     private_scope: nextPrivateScope,
+    created_by: nextCreatedBy,
     collaborators: savedCollaborators,
   });
 };

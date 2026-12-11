@@ -3,6 +3,8 @@ import { AdminAlbum, AlbumVisibility, CollaboratorOption, PrivateAlbumScope } fr
 
 interface AlbumEditModalProps {
   album: AdminAlbum;
+  isSuperAdmin: boolean;
+  editOwner: string;
   editDisplayName: string;
   editEventDate: string;
   editIsPinned: boolean;
@@ -16,6 +18,7 @@ interface AlbumEditModalProps {
   visSaving: boolean;
   buildShareLink: (alb: AdminAlbum) => string;
   onClose: () => void;
+  onOwnerChange: (v: string) => void;
   onDisplayNameChange: (v: string) => void;
   onEventDateChange: (v: string) => void;
   onIsPinnedChange: (v: boolean) => void;
@@ -32,6 +35,8 @@ interface AlbumEditModalProps {
 
 export function AlbumEditModal({
   album,
+  isSuperAdmin,
+  editOwner,
   editDisplayName,
   editEventDate,
   editIsPinned,
@@ -45,6 +50,7 @@ export function AlbumEditModal({
   visSaving,
   buildShareLink,
   onClose,
+  onOwnerChange,
   onDisplayNameChange,
   onEventDateChange,
   onIsPinnedChange,
@@ -58,11 +64,15 @@ export function AlbumEditModal({
   onCopyShareLink,
   onSave,
 }: AlbumEditModalProps) {
-  const ownerLower = (album.created_by || '').trim().toLowerCase();
+  const effectiveOwner = (editOwner || album.created_by || '').trim();
+  const ownerLower = effectiveOwner.toLowerCase();
   const invitableUsers = collaboratorOptions.filter(
     (u) => u.role !== 'super_admin' && u.username.toLowerCase() !== ownerLower
   );
   const selectedSet = new Set(editCollaborators.map((c) => c.toLowerCase()));
+  const hasCurrentOwnerInOptions = collaboratorOptions.some(
+    (u) => u.username.toLowerCase() === ownerLower
+  );
   return (
     <div
       role="dialog"
@@ -336,8 +346,31 @@ export function AlbumEditModal({
           </div>
         )}
 
-        {/* Cộng tác viên được mời nạp ảnh vào giải (Mô hình B) */}
+        {/* Chủ giải & Cộng tác viên được mời nạp ảnh vào giải (Mô hình B) */}
         <div className="mt-4 space-y-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+          {isSuperAdmin && (
+            <div className="pb-2 border-b border-[#E8E6DF]">
+              <label className="mb-1 block text-xs font-bold text-[#111418]">
+                Chủ giải (Owner — chỉ Super Admin được chuyển)
+              </label>
+              <select
+                value={effectiveOwner}
+                onChange={(e) => onOwnerChange(e.target.value)}
+                className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+              >
+                {!hasCurrentOwnerInOptions && effectiveOwner && (
+                  <option value={effectiveOwner}>@{effectiveOwner} (mặc định/hệ thống)</option>
+                )}
+                {collaboratorOptions.map((u) => (
+                  <option key={u.username} value={u.username}>
+                    {u.display_name} (@{u.username})
+                    {u.role === 'super_admin' ? ' — Super Admin' : ' — Nhiếp ảnh gia'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5 text-[#E94E24]" />
@@ -346,7 +379,7 @@ export function AlbumEditModal({
               </p>
             </div>
             <span className="text-[10px] font-semibold text-[#5A6270]">
-              Chủ giải: @{album.created_by || 'system'}
+              Chủ giải: @{effectiveOwner || 'system'}
             </span>
           </div>
           <p className="text-[11px] leading-relaxed text-[#5A6270]">
