@@ -98,3 +98,16 @@ export interface AdminAppSettings {
   enable_bib_search: boolean;
 }
 
+export interface AuditLogEntry {
+  id: number;
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  details: string;
+  created_at: string;
+}
+
+

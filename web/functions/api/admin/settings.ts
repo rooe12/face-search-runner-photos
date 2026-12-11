@@ -1,6 +1,6 @@
 import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
 import { requireAdmin } from '../../lib/auth';
-import { getAppSettings, setAppSetting } from '../../lib/db';
+import { getAppSettings, recordAuditLog, setAppSetting } from '../../lib/db';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env);
@@ -50,6 +50,15 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   for (const u of updates) {
     await setAppSetting(env.ADMIN_DB, u.key, u.val, auth.user.username);
   }
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: 'settings.update',
+    targetType: 'settings',
+    targetLabel: 'Cài đặt hệ thống',
+    details: updates.map((u) => `${u.key}=${u.val === '1' ? 'BẬT' : 'TẮT'}`).join(' • '),
+  });
 
   const settings = await getAppSettings(env.ADMIN_DB);
   return jsonResponse({ ok: true, settings }, 200, { 'Cache-Control': 'no-store' });

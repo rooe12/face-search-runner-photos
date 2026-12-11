@@ -116,6 +116,19 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
         FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_username TEXT NOT NULL,
+        actor_role TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL DEFAULT '',
+        target_id TEXT NOT NULL DEFAULT '',
+        target_label TEXT NOT NULL DEFAULT '',
+        details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_albums_status ON albums(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_album ON album_sources(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_status ON album_sources(status)`),
@@ -123,6 +136,8 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_lookup ON photo_bibs(album_id, bib_number)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_photo_bibs_number ON photo_bibs(bib_number)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_collaborators_user ON album_collaborators(username)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_username)`),
   ]);
 
   // Nâng cấp an toàn cột source_id cho bảng indexed_files cũ nếu chưa có
@@ -701,5 +716,54 @@ export async function getAlbumAccessMap(
 
   return map;
 }
+
+export interface AuditLogInput {
+  actorUsername: string;
+  actorRole?: string;
+  action: string;
+  targetType?: string;
+  targetId?: string | number;
+  targetLabel?: string;
+  details?: string;
+}
+
+export async function recordAuditLog(
+  db: D1Database | undefined,
+  entry: AuditLogInput
+): Promise<void> {
+  if (!db || !entry.actorUsername || !entry.action) return;
+  try {
+    await ensureAdminSchema(db);
+    await db
+      .prepare(
+        `INSERT INTO audit_logs
+          (actor_username, actor_role, action, target_type, target_id, target_label, details)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        entry.actorUsername.trim().slice(0, 64),
+        (entry.actorRole || '').trim().slice(0, 32),
+        entry.action.trim().slice(0, 64),
+        (entry.targetType || '').trim().slice(0, 32),
+        entry.targetId !== undefined ? String(entry.targetId).slice(0, 64) : '',
+        (entry.targetLabel || '').trim().slice(0, 160),
+        (entry.details || '').trim().slice(0, 500)
+      )
+      .run();
+
+    // Giữ tối đa ~1.000 dòng nhật ký mới nhất để D1 luôn gọn
+    if (Math.random() < 0.05) {
+      db.prepare(
+        `DELETE FROM audit_logs
+         WHERE id NOT IN (SELECT id FROM audit_logs ORDER BY id DESC LIMIT 1000)`
+      )
+        .run()
+        .catch(() => {});
+    }
+  } catch {
+    // Không làm gián đoạn tác vụ chính nếu ghi nhật ký lỗi
+  }
+}
+
 
 

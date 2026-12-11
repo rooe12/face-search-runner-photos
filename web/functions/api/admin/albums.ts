@@ -17,6 +17,7 @@ import {
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
+  recordAuditLog,
   resolvePublicCoverUrl,
 } from '../../lib/db';
 import { requireAdmin } from '../../lib/auth';
@@ -324,6 +325,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
+  const isNewAlbum = !album;
   let autoResolveAlbumName = false;
   if (!album) {
     const initialName = customAlbumName || `Drive-${folderIds[0].slice(0, 8)}`;
@@ -455,6 +457,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       409
     );
   }
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: isNewAlbum ? 'album.create' : 'source.add',
+    targetType: isNewAlbum ? 'album' : 'source',
+    targetId: album.id,
+    targetLabel: album.display_name || album.album_name,
+    details: `${isNewAlbum ? 'Tạo giải mới & nạp' : 'Thêm'} ${triggeredCount} nguồn Drive (${folderIds.join(', ')})`,
+  });
 
   return jsonResponse(
     {

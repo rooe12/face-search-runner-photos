@@ -1,5 +1,6 @@
 import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
 import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../lib/auth';
+import { recordAuditLog } from '../../lib/db';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
@@ -54,6 +55,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   )
     .bind(username, displayName, passwordHash, role)
     .first();
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: 'user.create',
+    targetType: 'user',
+    targetLabel: `@${username}`,
+    details: `Tạo tài khoản "${displayName}" (${role})`,
+  });
 
   return jsonResponse({ ok: true, user: created }, 201);
 };

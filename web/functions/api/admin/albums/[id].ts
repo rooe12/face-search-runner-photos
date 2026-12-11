@@ -16,6 +16,7 @@ import {
   normalizePrivateScope,
   normalizeVisibility,
   recomputeAlbumAggregate,
+  recordAuditLog,
   resolvePublicCoverUrl,
 } from '../../../lib/db';
 import { requireAdmin } from '../../../lib/auth';
@@ -239,6 +240,43 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     savedCollaborators = await getAlbumCollaborators(env.ADMIN_DB, album.id);
   }
 
+  const changeNotes: string[] = [];
+  if (nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()) {
+    changeNotes.push(`Chuyển chủ giải: @${album.created_by || 'system'} -> @${nextCreatedBy}`);
+  }
+  if (Array.isArray(body.collaborators)) {
+    changeNotes.push(
+      `Cộng tác viên (${savedCollaborators.length}): ${savedCollaborators.length > 0 ? savedCollaborators.map((c) => '@' + c).join(', ') : 'không có'}`
+    );
+  }
+  if (body.visibility !== undefined && nextVisibility !== normalizeVisibility(album.visibility)) {
+    changeNotes.push(`Hiển thị: ${nextVisibility}`);
+  }
+  if (body.regenerate_token) {
+    changeNotes.push('Tạo lại link bí mật');
+  }
+  if (body.display_name !== undefined && nextDisplayName !== (album.display_name || '').trim()) {
+    changeNotes.push(`Tên hiển thị: "${nextDisplayName || album.album_name}"`);
+  }
+  if (body.cover_image !== undefined) {
+    changeNotes.push(nextCoverImage ? 'Cập nhật ảnh bìa' : 'Xóa ảnh bìa');
+  }
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action:
+      nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()
+        ? 'album.transfer_owner'
+        : Array.isArray(body.collaborators) && changeNotes.length === 1
+          ? 'album.collaborators'
+          : 'album.update',
+    targetType: 'album',
+    targetId: album.id,
+    targetLabel: nextDisplayName || album.album_name,
+    details: changeNotes.join(' • ') || 'Cập nhật cài đặt giải chạy',
+  });
+
   return jsonResponse({
     ok: true,
     album_id: album.id,
@@ -398,6 +436,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     return errorResponse(lastError || 'Không thể kích hoạt quét bổ sung.', 502);
   }
 
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: body.rescan_bibs ? 'album.rescan_bib' : body.source_id ? 'source.resync' : 'album.resync',
+    targetType: 'album',
+    targetId: album.id,
+    targetLabel: album.display_name || album.album_name,
+    details: `Kích hoạt quét lại ${triggered} nguồn Drive${body.rescan_bibs ? ' (OCR BIB)' : ''}`,
+  });
+
   return jsonResponse(
     { ok: true, triggered_sources: triggered, skipped_existing: skipFileIds.length },
     202
@@ -406,7 +454,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
 // DELETE /api/admin/albums/:id (hoặc ?source_id=123 để xóa riêng 1 link Drive con)
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params }) => {
-  const auth = await requireAdmin(request, env, 'super_admin');
+  const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
 
   const albumId = Number(params.id);
@@ -415,12 +463,13 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   }
 
   const album = await env.ADMIN_DB!.prepare(
-    'SELECT id, album_name, created_by, visibility, private_scope FROM albums WHERE id = ?'
+    'SELECT id, album_name, display_name, created_by, visibility, private_scope FROM albums WHERE id = ?'
   )
     .bind(albumId)
     .first<{
       id: number;
       album_name: string;
+      display_name?: string;
       created_by: string;
       visibility?: string;
       private_scope?: string;
@@ -430,18 +479,44 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     return errorResponse('Không tìm thấy giải chạy.', 404);
   }
 
-  if (!canManageAlbum(album, auth.user)) {
-    return errorResponse('Bạn không có quyền xóa giải riêng tư này.', 403, 'FORBIDDEN');
-  }
-
   const url = new URL(request.url);
   const rawSourceId = url.searchParams.get('source_id');
 
-  // Xóa RIÊNG 1 nguồn Google Drive con
+  // Xóa RIÊNG 1 nguồn Google Drive con (Super Admin hoặc chính người đã nạp nguồn đó)
   if (rawSourceId) {
     const sourceId = Number(rawSourceId);
     if (!Number.isInteger(sourceId) || sourceId <= 0) {
       return errorResponse('ID nguồn Drive không hợp lệ.', 400);
+    }
+
+    const albumCollabs = await getAlbumCollaborators(env.ADMIN_DB, album.id);
+    if (!canManageAlbum({ created_by: album.created_by, collaborators: albumCollabs }, auth.user)) {
+      return errorResponse('Bạn không có quyền thao tác với giải chạy này.', 403, 'FORBIDDEN');
+    }
+
+    const source = await env.ADMIN_DB!.prepare(
+      'SELECT id, source_label, drive_folder_id, created_by FROM album_sources WHERE id = ? AND album_id = ?'
+    )
+      .bind(sourceId, album.id)
+      .first<{
+        id: number;
+        source_label: string;
+        drive_folder_id: string;
+        created_by: string;
+      }>();
+
+    if (!source) {
+      return errorResponse('Không tìm thấy nguồn Google Drive cần xóa.', 404);
+    }
+
+    const isSelfSource =
+      (source.created_by || '').trim().toLowerCase() === auth.user.username.trim().toLowerCase();
+    if (auth.user.role !== 'super_admin' && !isSelfSource) {
+      return errorResponse(
+        'Bạn chỉ có thể tự xóa nguồn Drive do chính mình nạp. Liên hệ Super Admin nếu cần gỡ nguồn của người khác.',
+        403,
+        'FORBIDDEN'
+      );
     }
 
     const files = await env.ADMIN_DB!.prepare(
@@ -474,6 +549,17 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     ]);
 
     await recomputeAlbumAggregate(env.ADMIN_DB!, album.id);
+
+    await recordAuditLog(env.ADMIN_DB, {
+      actorUsername: auth.user.username,
+      actorRole: auth.user.role,
+      action: 'source.delete',
+      targetType: 'source',
+      targetId: sourceId,
+      targetLabel: `${album.display_name || album.album_name} / ${source.source_label || source.drive_folder_id}`,
+      details: `Xóa nguồn Drive (${source.drive_folder_id}), gỡ ${vectorIds.length} vector khuôn mặt`,
+    });
+
     return jsonResponse({
       ok: true,
       deleted_source_id: sourceId,
@@ -481,7 +567,11 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     });
   }
 
-  // Xóa TOÀN BỘ giải chạy (deleteAll namespace trên Pinecone + toàn bộ D1)
+  // Xóa TOÀN BỘ giải chạy -> chỉ Super Admin
+  if (auth.user.role !== 'super_admin') {
+    return errorResponse('Chỉ Super Admin mới được phép xóa toàn bộ giải chạy.', 403, 'FORBIDDEN');
+  }
+
   await deletePineconeNamespace(env, album.album_name);
 
   await env.ADMIN_DB!.batch([
@@ -491,6 +581,16 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
     env.ADMIN_DB!.prepare('DELETE FROM album_sources WHERE album_id = ?').bind(album.id),
     env.ADMIN_DB!.prepare('DELETE FROM albums WHERE id = ?').bind(album.id),
   ]);
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: 'album.delete',
+    targetType: 'album',
+    targetId: album.id,
+    targetLabel: album.display_name || album.album_name,
+    details: `Xóa toàn bộ giải chạy (namespace: ${album.album_name})`,
+  });
 
   return jsonResponse({ ok: true, deleted_album: album.album_name });
 };

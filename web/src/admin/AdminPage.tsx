@@ -11,6 +11,7 @@ import {
   FolderPlus,
   Globe,
   Hash,
+  History,
   ImagePlus,
   Images,
   KeyRound,
@@ -42,6 +43,7 @@ import {
   countValidDriveLinks,
 } from './components/AdminBadges';
 import { AdminAuthView } from './components/AdminAuthView';
+import { AdminAuditTab } from './components/AdminAuditTab';
 import { AdminUsersTab } from './components/AdminUsersTab';
 import { AdminPasswordTab } from './components/AdminPasswordTab';
 import { AlbumEditModal } from './components/AlbumEditModal';
@@ -54,12 +56,13 @@ import {
   AdminRole,
   AdminUser,
   AlbumVisibility,
+  AuditLogEntry,
   CollaboratorOption,
   PineconeQuotaInfo,
   PrivateAlbumScope,
 } from './types';
 
-type AdminTab = 'overview' | 'albums' | 'users' | 'password';
+type AdminTab = 'overview' | 'albums' | 'users' | 'audit' | 'password';
 type AlbumStatusFilter = 'all' | 'active' | 'done' | 'error';
 type AddMode = 'new' | 'existing';
 
@@ -152,6 +155,11 @@ export function AdminPage() {
   const [collaboratorOptions, setCollaboratorOptions] = useState<CollaboratorOption[]>([]);
   const [visSaving, setVisSaving] = useState(false);
 
+  // Nhật ký thao tác (chỉ Super Admin)
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditQuery, setAuditQuery] = useState('');
+
   const loadSession = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
@@ -220,6 +228,18 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadAuditLogs = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      const data = await apiFetch<{ logs: AuditLogEntry[] }>('/api/admin/audit-logs?limit=200');
+      setAuditLogs(data.logs || []);
+    } catch {
+      // Chỉ Super Admin mới có quyền xem nhật ký
+    } finally {
+      setAuditLoading(false);
+    }
+  }, []);
+
   const handleToggleSetting = async (key: 'allow_all_albums' | 'enable_bib_search') => {
     if (!user || user.role !== 'super_admin' || settingsSaving) return;
     const nextValue = !appSettings[key];
@@ -264,8 +284,15 @@ export function AdminPage() {
     loadCollaborators();
     if (user.role === 'super_admin') {
       loadUsers();
+      loadAuditLogs();
     }
-  }, [user, loadAlbums, loadSettings, loadUsers]);
+  }, [user, loadAlbums, loadSettings, loadCollaborators, loadUsers, loadAuditLogs]);
+
+  useEffect(() => {
+    if (activeTab === 'audit' && user?.role === 'super_admin') {
+      loadAuditLogs();
+    }
+  }, [activeTab, user, loadAuditLogs]);
 
   // Tự động cập nhật tiến trình mỗi 4 giây khi có giải hoặc nguồn Drive đang quét
   const hasActiveJob = albums.some(
@@ -815,7 +842,10 @@ export function AdminPage() {
     { key: 'overview', label: 'Tổng quan', short: 'Tổng quan', icon: LayoutDashboard },
     { key: 'albums', label: 'Album & Link Drive', short: 'Album', icon: FolderPlus, count: albums.length },
     ...(user.role === 'super_admin'
-      ? [{ key: 'users' as AdminTab, label: 'Tài khoản', short: 'Tài khoản', icon: Users, count: users.length }]
+      ? [
+          { key: 'users' as AdminTab, label: 'Tài khoản', short: 'Tài khoản', icon: Users, count: users.length },
+          { key: 'audit' as AdminTab, label: 'Nhật ký', short: 'Nhật ký', icon: History },
+        ]
       : []),
     { key: 'password', label: 'Mật khẩu', short: 'Mật khẩu', icon: KeyRound },
   ];
@@ -913,7 +943,7 @@ export function AdminPage() {
                     </button>
                   )}
 
-                {user.role === 'super_admin' && (
+                {(user.role === 'super_admin' || src.created_by === user.username) && (
                   <button
                     type="button"
                     disabled={isSrcBusy}
@@ -2114,6 +2144,17 @@ export function AdminPage() {
         />
       )}
 
+      {/* ================= TAB: NHẬT KÝ THAO TÁC (CHỈ SUPER ADMIN) ================= */}
+      {activeTab === 'audit' && user.role === 'super_admin' && (
+        <AdminAuditTab
+          logs={auditLogs}
+          loading={auditLoading}
+          query={auditQuery}
+          onQueryChange={setAuditQuery}
+          onRefresh={loadAuditLogs}
+        />
+      )}
+
       {/* ================= TAB: ĐỔI MẬT KHẨU ================= */}
       {activeTab === 'password' && (
         <AdminPasswordTab
@@ -2228,7 +2269,15 @@ export function AdminPage() {
           aria-label="Điều hướng quản trị"
           className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E6DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
         >
-          <div className={`grid h-16 ${navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <div
+            className={`grid h-16 ${
+              navItems.length === 5
+                ? 'grid-cols-5'
+                : navItems.length === 4
+                  ? 'grid-cols-4'
+                  : 'grid-cols-3'
+            }`}
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.key;

@@ -1,5 +1,6 @@
 import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../../types';
 import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../../lib/auth';
+import { recordAuditLog } from '../../../lib/db';
 
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
@@ -28,18 +29,22 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const updates: string[] = [];
   const binds: unknown[] = [];
+  const notes: string[] = [];
 
   if (typeof body.display_name === 'string' && body.display_name.trim()) {
     updates.push('display_name = ?');
     binds.push(body.display_name.trim().slice(0, 80));
+    notes.push(`Đổi tên hiển thị`);
   }
   if (body.role === 'super_admin' || body.role === 'photographer') {
     updates.push('role = ?');
     binds.push(body.role);
+    notes.push(`Vai trò: ${body.role}`);
   }
   if (typeof body.is_active === 'boolean') {
     updates.push('is_active = ?');
     binds.push(body.is_active ? 1 : 0);
+    notes.push(body.is_active ? 'Mở khóa tài khoản' : 'Khóa tài khoản');
   }
   if (typeof body.password === 'string' && body.password.length > 0) {
     const pwdError = validatePasswordInput(body.password);
@@ -48,6 +53,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     }
     updates.push('password_hash = ?');
     binds.push(await hashPassword(body.password));
+    notes.push('Đặt lại mật khẩu');
   }
 
   if (updates.length === 0) {
@@ -60,11 +66,21 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
      RETURNING id, username, display_name, role, is_active, created_at, last_login_at`
   )
     .bind(...binds)
-    .first();
+    .first<{ id: number; username: string }>();
 
   if (!updated) {
     return errorResponse('Không tìm thấy tài khoản.', 404);
   }
+
+  await recordAuditLog(env.ADMIN_DB, {
+    actorUsername: auth.user.username,
+    actorRole: auth.user.role,
+    action: 'user.update',
+    targetType: 'user',
+    targetId,
+    targetLabel: `@${updated.username}`,
+    details: notes.join(' • '),
+  });
 
   return jsonResponse({ ok: true, user: updated });
 };
@@ -92,6 +108,15 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
       ),
       env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId),
     ]);
+    await recordAuditLog(env.ADMIN_DB, {
+      actorUsername: auth.user.username,
+      actorRole: auth.user.role,
+      action: 'user.delete',
+      targetType: 'user',
+      targetId,
+      targetLabel: `@${targetUser.username}`,
+      details: `Xóa tài khoản @${targetUser.username}`,
+    });
   } else {
     await env.ADMIN_DB!.prepare('DELETE FROM users WHERE id = ?').bind(targetId).run();
   }
