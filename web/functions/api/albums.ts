@@ -12,7 +12,7 @@ import {
   isAdminOrOwner,
   isValidUnlistedKey,
 } from '../lib/access';
-import { fetchPineconeStats } from '../lib/pinecone';
+import { countPineconeNamespacePhotos, fetchPineconeStats } from '../lib/pinecone';
 
 interface AlbumSummary {
   name: string;
@@ -72,6 +72,32 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     namespaceCounts.size > 0
       ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
       : fallbackAlbums;
+
+  // Tự động đồng bộ 1 lần số ảnh duy nhất cho giải legacy chưa có total_photos trên D1
+  if (env.ADMIN_DB && namespaceCounts.size > 0) {
+    for (const item of rawList) {
+      const meta = accessMap.get(item.name);
+      if (meta && meta.total_photos === 0 && meta.indexed_photos === 0 && (item.count ?? 0) > 0) {
+        const counted = await countPineconeNamespacePhotos(env, item.name);
+        if (counted && counted > 0) {
+          meta.total_photos = counted;
+          meta.indexed_photos = counted;
+          try {
+            await env.ADMIN_DB.prepare(
+              `UPDATE albums
+               SET total_photos = ?, indexed_photos = ?, updated_at = datetime('now')
+               WHERE id = ? AND total_photos = 0 AND indexed_photos = 0`
+            )
+              .bind(counted, counted, meta.id)
+              .run();
+          } catch {
+            // Không chặn API nếu ghi D1 lỗi tạm thời
+          }
+        }
+        break; // Tối đa 1 giải/request để giữ an toàn hạn mức subrequest của Worker
+      }
+    }
+  }
 
   const visibleWithMeta: Array<{
     item: AlbumSummary;

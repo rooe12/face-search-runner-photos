@@ -203,3 +203,69 @@ export async function deletePineconeNamespace(env: Env, namespace: string): Prom
     // Tiếp tục dọn D1 ngay cả khi Pinecone lỗi tạm thời
   }
 }
+
+interface PineconeListResponse {
+  vectors?: Array<{ id?: string }>;
+  pagination?: { next?: string };
+}
+
+/**
+ * Đếm số ảnh duy nhất (theo prefix drive_file_id trong vector ID) của 1 namespace trên Pinecone.
+ * Chỉ dùng một lần để tự động đồng bộ số ảnh cho các giải legacy chưa có total_photos trên D1.
+ */
+export async function countPineconeNamespacePhotos(
+  env: Env,
+  namespace: string,
+  maxPages = 40
+): Promise<number | null> {
+  const { host, apiKey } = getPineconeConfig(env);
+  if (!host || !apiKey || !namespace) return null;
+
+  const uniqueFiles = new Set<string>();
+  let paginationToken: string | undefined;
+  let pages = 0;
+
+  try {
+    while (pages < maxPages) {
+      pages += 1;
+      let url = `${host}/vectors/list?namespace=${encodeURIComponent(namespace)}&limit=100`;
+      if (paginationToken) {
+        url += `&paginationToken=${encodeURIComponent(paginationToken)}`;
+      }
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: 'GET',
+          headers: buildPineconeHeaders(apiKey),
+        },
+        DEFAULT_PINECONE_TIMEOUT_MS
+      );
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as PineconeListResponse;
+      for (const item of data.vectors ?? []) {
+        const id = item.id || '';
+        if (!id) continue;
+        const colonIdx = id.indexOf(':');
+        const fileId =
+          colonIdx > 0
+            ? id.slice(0, colonIdx)
+            : id.includes('_')
+              ? id.slice(0, id.lastIndexOf('_'))
+              : id;
+        if (fileId) uniqueFiles.add(fileId);
+      }
+
+      const nextToken = data.pagination?.next;
+      if (!nextToken) {
+        return uniqueFiles.size;
+      }
+      paginationToken = nextToken;
+    }
+    // Vượt giới hạn maxPages (tránh chạm hạn mức subrequest của Worker) -> không ghi số thiếu
+    return null;
+  } catch {
+    return null;
+  }
+}
+
