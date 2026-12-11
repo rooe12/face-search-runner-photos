@@ -1165,28 +1165,30 @@ export function AdminPage() {
 
           {user.role === 'super_admin' && renderDisplaySettingsCard()}
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
-              <h2 className="mb-3 text-sm font-extrabold text-[#111418]">Trạng thái hạ tầng</h2>
-              <div className="divide-y divide-[#E8E6DF] text-xs">
-                {[
-                  { label: 'Cloudflare D1 (ADMIN_DB)', ok: capabilities.d1Ready },
-                  { label: 'Modal.com Background Indexer', ok: capabilities.modalIndexerReady },
-                  { label: 'Google Drive API Key', ok: capabilities.driveApiKeyReady },
-                ].map((row) => (
-                  <div key={row.label} className="flex items-center justify-between py-2.5">
-                    <span className="font-semibold text-[#111418]">{row.label}</span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        row.ok ? 'bg-[#E8F7F0] text-[#0D9459]' : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {row.ok ? 'Hoạt động' : 'Chưa cấu hình'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
+          <div className={`grid gap-4 ${user.role === 'super_admin' ? 'lg:grid-cols-2' : ''}`}>
+            {user.role === 'super_admin' && (
+              <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
+                <h2 className="mb-3 text-sm font-extrabold text-[#111418]">Trạng thái hạ tầng</h2>
+                <div className="divide-y divide-[#E8E6DF] text-xs">
+                  {[
+                    { label: 'Cloudflare D1 (ADMIN_DB)', ok: capabilities.d1Ready },
+                    { label: 'Modal.com Background Indexer', ok: capabilities.modalIndexerReady },
+                    { label: 'Google Drive API Key', ok: capabilities.driveApiKeyReady },
+                  ].map((row) => (
+                    <div key={row.label} className="flex items-center justify-between py-2.5">
+                      <span className="font-semibold text-[#111418]">{row.label}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          row.ok ? 'bg-[#E8F7F0] text-[#0D9459]' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {row.ok ? 'Hoạt động' : 'Chưa cấu hình'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
               <div className="mb-3 flex items-center justify-between">
@@ -1236,7 +1238,7 @@ export function AdminPage() {
       {/* ================= TAB: ALBUM & NHIỀU LINK GOOGLE DRIVE ================= */}
       {activeTab === 'albums' && (
         <div className="space-y-5">
-          {renderDisplaySettingsCard()}
+          {user.role === 'super_admin' && renderDisplaySettingsCard()}
 
           {/* Form nạp 1 hoặc nhiều link Drive (tạo giải mới hoặc ghép vào giải có sẵn) */}
           <section
