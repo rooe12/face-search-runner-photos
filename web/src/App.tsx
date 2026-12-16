@@ -301,7 +301,7 @@ export default function App() {
         }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
-        const msg = 'Không thể kết nối máy chủ tìm kiếm. Hãy kiểm tra sóng 4G/Wi-Fi rồi thử lại.';
+        const msg = 'Không thể kết nối máy chủ tìm kiếm. Hãy kiểm tra kết nối mạng rồi thử lại.';
         setErrorMessage(msg);
         setResults([]);
         setVisibleCount(PAGE_SIZE);
@@ -408,7 +408,7 @@ export default function App() {
         }
         if (next.size >= MAX_ZIP_PHOTOS) {
           toast.error(
-            `Giới hạn tối đa ${MAX_ZIP_PHOTOS} ảnh gốc cho mỗi lần tải để đảm bảo tốc độ ổn định trên 4G.`
+            `Giới hạn tối đa ${MAX_ZIP_PHOTOS} ảnh gốc cho mỗi lần tải để đảm bảo tốc độ ổn định.`
           );
           return prev;
         }
@@ -763,7 +763,7 @@ export default function App() {
               <p className="leading-relaxed">
                 <strong>Lưu ý giới hạn tải:</strong> Chạm vào từng ảnh để chọn. Tải file{' '}
                 <strong>ZIP</strong> tối đa <strong>{MAX_ZIP_PHOTOS} ảnh gốc/lần</strong> (~120 MB
-                để đảm bảo ổn định trên mạng 4G); tính năng{' '}
+                để đảm bảo tải ổn định); tính năng{' '}
                 <strong>Lưu thẳng vào Thư viện Ảnh</strong> trên điện thoại hỗ trợ tối đa{' '}
                 <strong>{MAX_SHARE_PHOTOS} ảnh/lần</strong>.
               </p>
@@ -881,7 +881,7 @@ export default function App() {
                 </div>
                 <p className="text-xs font-extrabold text-[#111418]">2. Lọc trong 3 giây</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
-                  Ảnh selfie tự nén siêu nhẹ cho mạng 4G và không hề bị lưu lại trên máy chủ.
+                  Ảnh selfie tự nén siêu nhẹ để xử lý nhanh và không hề bị lưu lại trên máy chủ.
                 </p>
               </div>
 
@@ -1324,7 +1324,7 @@ export default function App() {
                     Tải ảnh gốc không giảm chất lượng
                   </div>
                   <p className="text-xs leading-relaxed text-[#5A6270]">
-                    Ảnh xem trên lưới là bản nén siêu nhẹ cho 4G. Hãy bấm vào ảnh → bấm nút{' '}
+                    Ảnh xem trên lưới là bản nén siêu nhẹ. Hãy bấm vào ảnh → bấm nút{' '}
                     <strong>&ldquo;Tải ảnh gốc&rdquo;</strong> để tải file chất lượng nguyên bản từ
                     Google Drive.
                   </p>

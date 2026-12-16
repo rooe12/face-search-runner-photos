@@ -15,7 +15,6 @@ import {
   buildDriveDownloadUrl,
   buildDriveThumbnailFallbackUrl,
   buildDriveViewUrl,
-  formatScorePercent,
   formatTakenAt,
 } from '../utils/image';
 
@@ -69,7 +68,6 @@ export function LightboxModal({
   const hasPrev = currentIndex > 0;
   const hasNext = currentIndex < total - 1;
   const formattedTime = formatTakenAt(item.taken_at);
-  const scorePercent = formatScorePercent(item.score);
 
   return (
     <div
@@ -98,10 +96,6 @@ export function LightboxModal({
         <div className="flex items-center gap-2 text-xs font-semibold tabular-nums text-neutral-300">
           <span>
             {currentIndex + 1} / {total}
-          </span>
-          <span className="text-neutral-600">•</span>
-          <span className="rounded-full bg-[#0D9459]/25 px-2.5 py-0.5 text-[#5AE09F]">
-            Khớp {scorePercent}%
           </span>
         </div>
 

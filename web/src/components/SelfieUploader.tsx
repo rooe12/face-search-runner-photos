@@ -147,7 +147,7 @@ export function SelfieUploader({
                 {isSearching ? 'Đang quét khuôn mặt...' : 'Ảnh khuôn mặt đang tìm'}
               </p>
               <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
-                Nén 4G: {formatBytes(selfie.compressedBytes)}
+                Đã nén: {formatBytes(selfie.compressedBytes)}
                 {selfie.originalBytes > selfie.compressedBytes
                   ? ` (gốc ${formatBytes(selfie.originalBytes)})`
                   : ''}

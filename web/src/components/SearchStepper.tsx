@@ -3,7 +3,7 @@ import { Check, Loader2 } from 'lucide-react';
 export type SearchStage = 'idle' | 'compressing' | 'embedding' | 'matching';
 
 const STEPS: Array<{ key: Exclude<SearchStage, 'idle'>; label: string; short: string }> = [
-  { key: 'compressing', label: 'Nén ảnh tối ưu 4G', short: 'Nén 4G' },
+  { key: 'compressing', label: 'Nén ảnh tối ưu', short: 'Nén ảnh' },
   { key: 'embedding', label: 'Nhận diện khuôn mặt AI', short: 'Nhận diện AI' },
   { key: 'matching', label: 'Đối chiếu kho ảnh', short: 'Quét kho ảnh' },
 ];

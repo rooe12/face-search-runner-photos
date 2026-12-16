@@ -4,7 +4,6 @@ import { SearchResultItem } from '../types';
 import {
   buildDriveDownloadUrl,
   buildDriveThumbnailFallbackUrl,
-  formatScorePercent,
   formatTakenAt,
 } from '../utils/image';
 
@@ -36,7 +35,6 @@ function PhotoCard({
   const [failed, setFailed] = useState(false);
   const [imgSrc, setImgSrc] = useState(item.thumbnail_url);
   const [triedFallback, setTriedFallback] = useState(false);
-  const scorePercent = formatScorePercent(item.score);
   const formattedTime = formatTakenAt(item.taken_at);
 
   const handleCardClick = () => {
@@ -75,7 +73,7 @@ function PhotoCard({
           ) : (
             <img
               src={imgSrc}
-              alt={`Ảnh chạy bộ RunROOE khớp ${scorePercent}%`}
+              alt={`Ảnh chạy bộ RunROOE số ${index + 1}`}
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
@@ -95,22 +93,14 @@ function PhotoCard({
             />
           )}
 
-          {/* Match score / BIB pill */}
-          {item.match_type === 'both' ? (
-            <span className="absolute top-2.5 left-2.5 rounded-full bg-[#E94E24]/95 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm">
-              {scorePercent}% + BIB {item.matched_bib}
-            </span>
-          ) : item.match_type === 'bib' ? (
-            <span className="absolute top-2.5 left-2.5 rounded-full bg-amber-600/95 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm">
-              BIB #{item.matched_bib}
-            </span>
-          ) : (
+          {/* BIB pill (nếu ảnh khớp theo số BIB) */}
+          {(item.match_type === 'both' || item.match_type === 'bib') && item.matched_bib && (
             <span
               className={`absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
-                scorePercent >= 65 ? 'bg-[#0D9459]/92' : 'bg-[#111418]/82'
+                item.match_type === 'both' ? 'bg-[#E94E24]/95' : 'bg-amber-600/95'
               }`}
             >
-              {scorePercent}% khớp
+              BIB #{item.matched_bib}
             </span>
           )}
 
