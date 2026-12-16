@@ -21,6 +21,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   const parsed = await parseJsonBody<{
     allow_all_albums?: unknown;
     enable_bib_search?: unknown;
+    enable_watermark?: unknown;
+    enable_donate?: unknown;
   }>(request);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
@@ -40,9 +42,23 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     updates.push({ key: 'enable_bib_search', val: body.enable_bib_search ? '1' : '0' });
   }
 
+  if (body.enable_watermark !== undefined) {
+    if (typeof body.enable_watermark !== 'boolean') {
+      return errorResponse('enable_watermark phải là boolean.', 400);
+    }
+    updates.push({ key: 'enable_watermark', val: body.enable_watermark ? '1' : '0' });
+  }
+
+  if (body.enable_donate !== undefined) {
+    if (typeof body.enable_donate !== 'boolean') {
+      return errorResponse('enable_donate phải là boolean.', 400);
+    }
+    updates.push({ key: 'enable_donate', val: body.enable_donate ? '1' : '0' });
+  }
+
   if (updates.length === 0) {
     return errorResponse(
-      'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums hoặc enable_bib_search).',
+      'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums, enable_bib_search, enable_watermark hoặc enable_donate).',
       400
     );
   }

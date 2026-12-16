@@ -12,13 +12,21 @@ import {
   generateAccessToken,
   getAlbumCollaborators,
   getAppSettings,
+  normalizeAccountNo,
+  normalizeBankCode,
   normalizeCoverInput,
+  normalizeDonateAccountName,
+  normalizeDonateMessage,
   normalizeEventDate,
   normalizePrivateScope,
   normalizeVisibility,
+  normalizeWatermarkOpacity,
+  normalizeWatermarkPosition,
+  normalizeWatermarkScale,
   recomputeAlbumAggregate,
   recordAuditLog,
   resolvePublicCoverUrl,
+  resolvePublicWatermarkUrl,
 } from '../../lib/db';
 import { requireAdmin } from '../../lib/auth';
 import { canManageAlbum, isAdminOrOwner } from '../../lib/access';
@@ -35,6 +43,16 @@ interface AlbumRow {
   event_date?: string;
   is_pinned?: number;
   cover_ref?: string;
+  watermark_enabled?: number;
+  watermark_ref?: string;
+  watermark_position?: string;
+  watermark_opacity?: number;
+  watermark_scale?: number;
+  donate_enabled?: number;
+  donate_bank_code?: string;
+  donate_account_no?: string;
+  donate_account_name?: string;
+  donate_message?: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -83,6 +101,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     env.ADMIN_DB!.prepare(
       `SELECT id, album_name, display_name, event_date, is_pinned,
               CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
+              watermark_enabled,
+              CASE WHEN watermark_image LIKE 'data:%' THEN '__inline__' ELSE watermark_image END AS watermark_ref,
+              watermark_position, watermark_opacity, watermark_scale,
+              donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
               drive_folder_id, drive_url, status,
               total_photos, processed_photos, indexed_photos, indexed_faces,
               no_face_photos, error_count, error_message,
@@ -122,7 +144,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           (album_name, drive_folder_id, drive_url, status, indexed_faces, created_by, completed_at)
          VALUES (?, '', '', 'done', ?, 'system-sync', datetime('now'))
          RETURNING id, album_name, display_name, event_date, is_pinned,
-                   '' AS cover_ref, drive_folder_id, drive_url, status,
+                   '' AS cover_ref,
+                   watermark_enabled, '' AS watermark_ref,
+                   watermark_position, watermark_opacity, watermark_scale,
+                   donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
+                   drive_folder_id, drive_url, status,
                    total_photos, processed_photos, indexed_photos, indexed_faces,
                    no_face_photos, error_count, error_message,
                    created_by, created_at, updated_at, completed_at,
@@ -167,9 +193,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   );
 
   const enriched = visibleRows.map((row) => {
-    const { cover_ref, ...rest } = row;
+    const { cover_ref, watermark_ref, ...rest } = row;
     const ownerOrAdmin = isAdminOrOwner(row, auth.user);
     const collaborators = collabByAlbum.get(row.id) || [];
+    const effKey = ownerOrAdmin ? row.access_token || '' : '';
     return {
       ...rest,
       display_name: (row.display_name || '').trim(),
@@ -179,8 +206,23 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         row.id,
         cover_ref || '',
         row.updated_at,
-        ownerOrAdmin ? row.access_token || '' : ''
+        effKey
       ),
+      watermark_enabled: Boolean(row.watermark_enabled),
+      watermark_image_url: resolvePublicWatermarkUrl(
+        row.id,
+        watermark_ref || '',
+        row.updated_at,
+        effKey
+      ),
+      watermark_position: normalizeWatermarkPosition(row.watermark_position),
+      watermark_opacity: normalizeWatermarkOpacity(row.watermark_opacity),
+      watermark_scale: normalizeWatermarkScale(row.watermark_scale),
+      donate_enabled: Boolean(row.donate_enabled),
+      donate_bank_code: normalizeBankCode(row.donate_bank_code),
+      donate_account_no: normalizeAccountNo(row.donate_account_no),
+      donate_account_name: normalizeDonateAccountName(row.donate_account_name),
+      donate_message: normalizeDonateMessage(row.donate_message),
       visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
       access_token: ownerOrAdmin ? row.access_token || '' : '',
       access_passcode: ownerOrAdmin ? row.access_passcode || '' : '',

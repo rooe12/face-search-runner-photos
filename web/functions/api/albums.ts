@@ -2,9 +2,11 @@ import { Env, jsonResponse } from '../types';
 import {
   AlbumAccessMeta,
   AlbumVisibility,
+  WatermarkPosition,
   getAlbumAccessMap,
   getAppSettings,
   resolvePublicCoverUrl,
+  resolvePublicWatermarkUrl,
 } from '../lib/db';
 import { getAuthenticatedUser } from '../lib/auth';
 import {
@@ -13,6 +15,20 @@ import {
   isValidUnlistedKey,
 } from '../lib/access';
 import { countPineconeNamespacePhotos, fetchPineconeStats } from '../lib/pinecone';
+
+interface AlbumWatermarkPublic {
+  url: string;
+  position: WatermarkPosition;
+  opacity: number;
+  scale: number;
+}
+
+interface AlbumDonatePublic {
+  bank_code: string;
+  account_no: string;
+  account_name: string;
+  message: string;
+}
 
 interface AlbumSummary {
   name: string;
@@ -25,6 +41,40 @@ interface AlbumSummary {
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
+  watermark?: AlbumWatermarkPublic;
+  donate?: AlbumDonatePublic;
+}
+
+function buildPublicWatermark(
+  meta: AlbumAccessMeta | undefined,
+  globalEnabled: boolean,
+  accessKey?: string
+): AlbumWatermarkPublic | undefined {
+  if (!globalEnabled || !meta || !meta.watermark_enabled || !meta.watermark_ref) {
+    return undefined;
+  }
+  const url = resolvePublicWatermarkUrl(meta.id, meta.watermark_ref, meta.updated_at, accessKey);
+  if (!url) return undefined;
+  return {
+    url,
+    position: meta.watermark_position,
+    opacity: meta.watermark_opacity,
+    scale: meta.watermark_scale,
+  };
+}
+
+function buildPublicDonate(
+  meta: AlbumAccessMeta | undefined,
+  globalEnabled: boolean
+): AlbumDonatePublic | undefined {
+  if (!globalEnabled || !meta || !meta.donate_enabled) return undefined;
+  if (!meta.donate_bank_code || !meta.donate_account_no) return undefined;
+  return {
+    bank_code: meta.donate_bank_code,
+    account_no: meta.donate_account_no,
+    account_name: meta.donate_account_name,
+    message: meta.donate_message,
+  };
 }
 
 function resolveAlbumPhotoCount(meta?: AlbumAccessMeta): number | undefined {
@@ -113,6 +163,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       : '';
     const photoCount = resolveAlbumPhotoCount(meta);
     const faceCount = item.count;
+    const watermark = buildPublicWatermark(meta, settings.enable_watermark);
+    const donate = buildPublicDonate(meta, settings.enable_donate);
 
     if (!meta || meta.visibility === 'public') {
       visibleWithMeta.push({
@@ -126,6 +178,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           face_count: faceCount,
           count: photoCount ?? faceCount,
           visibility: 'public',
+          ...(watermark ? { watermark } : {}),
+          ...(donate ? { donate } : {}),
         },
         id: meta?.id ?? 0,
         eventDate: meta?.event_date || '',
@@ -144,6 +198,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             face_count: faceCount,
             count: photoCount ?? faceCount,
             visibility: 'private',
+            ...(watermark ? { watermark } : {}),
+            ...(donate ? { donate } : {}),
           },
           id: meta.id,
           eventDate: meta.event_date || '',
@@ -178,11 +234,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     if (meta) {
       const label = meta.display_name || meta.album_name;
+      const donate = buildPublicDonate(meta, settings.enable_donate);
       if (meta.visibility === 'unlisted') {
         const staffBypass = isAdminOrOwner(meta, sessionUser);
         const keyValid = isValidUnlistedKey(meta, requestedKey);
 
         if (staffBypass || keyValid) {
+          const effKey = requestedKey || meta.access_token;
+          const watermark = buildPublicWatermark(meta, settings.enable_watermark, effKey);
           unlockedAlbum = {
             name: meta.album_name,
             display_name: label,
@@ -192,13 +251,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
               meta.id,
               meta.cover_ref,
               meta.updated_at,
-              requestedKey || meta.access_token
+              effKey
             ),
             photo_count: photoCount,
             face_count: faceCount,
             count: photoCount ?? faceCount,
             visibility: 'unlisted',
             requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
+            ...(watermark ? { watermark } : {}),
+            ...(donate ? { donate } : {}),
           };
         } else {
           linkError = 'Đường dẫn truy cập giải nội bộ không hợp lệ hoặc đã bị thu hồi.';
@@ -206,6 +267,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         }
       } else if (meta.visibility === 'private') {
         if (canViewPrivateAlbum(meta, sessionUser)) {
+          const watermark = buildPublicWatermark(meta, settings.enable_watermark);
           unlockedAlbum = {
             name: meta.album_name,
             display_name: label,
@@ -217,6 +279,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             count: photoCount ?? faceCount,
             visibility: 'private',
             requires_passcode: false,
+            ...(watermark ? { watermark } : {}),
+            ...(donate ? { donate } : {}),
           };
         } else {
           linkError =
@@ -224,6 +288,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           linkErrorCode = 'AUTH_REQUIRED';
         }
       } else {
+        const watermark = buildPublicWatermark(meta, settings.enable_watermark);
         unlockedAlbum = {
           name: meta.album_name,
           display_name: label,
@@ -235,6 +300,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
           count: photoCount ?? faceCount,
           visibility: 'public',
           requires_passcode: false,
+          ...(watermark ? { watermark } : {}),
+          ...(donate ? { donate } : {}),
         };
       }
     } else if (namespaceCounts.has(requestedAlbum)) {

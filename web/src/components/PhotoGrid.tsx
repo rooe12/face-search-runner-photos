@@ -1,19 +1,27 @@
 import { useState } from 'react';
-import { Check, Clock, Download, Maximize2 } from 'lucide-react';
-import { SearchResultItem } from '../types';
+import { Check, Clock, Download, Loader2, Maximize2 } from 'lucide-react';
+import { AlbumWatermarkConfig, SearchResultItem } from '../types';
 import {
   buildDriveDownloadUrl,
   buildDriveThumbnailFallbackUrl,
   formatTakenAt,
 } from '../utils/image';
+import {
+  downloadWatermarkedPhoto,
+  getWatermarkOverlayPositionClass,
+} from '../utils/watermark';
+import { useToast } from './ToastProvider';
 
 interface PhotoGridProps {
   results: SearchResultItem[];
   isSearching: boolean;
   selectMode?: boolean;
   selectedIds?: Set<string>;
+  accessKey?: string;
+  getWatermark?: (item: SearchResultItem) => AlbumWatermarkConfig | undefined;
   onToggleSelect?: (driveFileId: string) => void;
   onSelectPhoto: (index: number) => void;
+  onAfterDownload?: (item: SearchResultItem) => void;
 }
 
 function PhotoCard({
@@ -21,20 +29,28 @@ function PhotoCard({
   index,
   selectMode,
   isSelected,
+  accessKey,
+  watermark,
   onToggleSelect,
   onOpen,
+  onAfterDownload,
 }: {
   item: SearchResultItem;
   index: number;
   selectMode: boolean;
   isSelected: boolean;
+  accessKey?: string;
+  watermark?: AlbumWatermarkConfig;
   onToggleSelect?: () => void;
   onOpen: () => void;
+  onAfterDownload?: () => void;
 }) {
+  const toast = useToast();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [imgSrc, setImgSrc] = useState(item.thumbnail_url);
   const [triedFallback, setTriedFallback] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const formattedTime = formatTakenAt(item.taken_at);
 
   const handleCardClick = () => {
@@ -42,6 +58,25 @@ function PhotoCard({
       onToggleSelect();
     } else {
       onOpen();
+    }
+  };
+
+  const handleWatermarkedDownload = async () => {
+    if (!watermark || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadWatermarkedPhoto({
+        driveFileId: item.drive_file_id,
+        watermark,
+        accessKey,
+      });
+      onAfterDownload?.();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể tải ảnh lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -90,6 +125,23 @@ function PhotoCard({
               className={`block w-full object-cover transition duration-300 ${
                 selectMode && isSelected ? 'brightness-95' : 'group-hover:scale-[1.03]'
               } ${loaded ? 'opacity-100' : 'h-0 opacity-0'}`}
+            />
+          )}
+
+          {/* Watermark preview overlay (tức thì 0ms, ảnh gốc Drive giữ sạch 100%) */}
+          {watermark && loaded && !failed && (
+            <img
+              src={watermark.url}
+              alt=""
+              aria-hidden="true"
+              className={`pointer-events-none absolute select-none object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] ${getWatermarkOverlayPositionClass(
+                watermark.position
+              )}`}
+              style={{
+                opacity: Math.max(0.2, Math.min(1, watermark.opacity / 100)),
+                width: `${Math.max(14, Math.min(42, watermark.scale * 1.15))}%`,
+                maxHeight: '26%',
+              }}
             />
           )}
 
@@ -147,11 +199,28 @@ function PhotoCard({
             <Maximize2 className="h-3 w-3" />
             <span>Xem</span>
           </button>
+        ) : watermark ? (
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={handleWatermarkedDownload}
+            title="Tải ảnh chất lượng cao có logo CLB"
+            aria-label="Tải ảnh"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white disabled:cursor-wait disabled:opacity-60"
+          >
+            {downloading ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Download className="h-3 w-3" />
+            )}
+            <span>{downloading ? 'Đang tải...' : 'Tải'}</span>
+          </button>
         ) : (
           <a
             href={buildDriveDownloadUrl(item.drive_file_id)}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => onAfterDownload?.()}
             title="Tải ảnh gốc từ Google Drive"
             aria-label="Tải ảnh gốc"
             className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white"
@@ -170,8 +239,11 @@ export function PhotoGrid({
   isSearching,
   selectMode = false,
   selectedIds,
+  accessKey,
+  getWatermark,
   onToggleSelect,
   onSelectPhoto,
+  onAfterDownload,
 }: PhotoGridProps) {
   if (isSearching) {
     const heights = [
@@ -211,10 +283,13 @@ export function PhotoGrid({
           index={idx}
           selectMode={selectMode}
           isSelected={Boolean(selectedIds?.has(item.drive_file_id))}
+          accessKey={accessKey}
+          watermark={getWatermark?.(item)}
           onToggleSelect={
             onToggleSelect ? () => onToggleSelect(item.drive_file_id) : undefined
           }
           onOpen={() => onSelectPhoto(idx)}
+          onAfterDownload={onAfterDownload ? () => onAfterDownload(item) : undefined}
         />
       ))}
     </div>

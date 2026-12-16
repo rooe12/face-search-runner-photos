@@ -8,6 +8,9 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import { AlbumWatermarkConfig } from '../types';
+import { applyWatermarkToImageBlob } from '../utils/watermark';
+import { buildClientZipBlob, ClientZipEntry } from '../utils/clientZip';
 import { useToast } from './ToastProvider';
 
 export const MAX_ZIP_PHOTOS = 15;
@@ -18,6 +21,8 @@ interface BatchDownloadBarProps {
   totalAvailable: number;
   albumLabel: string;
   accessKey?: string;
+  getWatermarkByFileId?: (driveFileId: string) => AlbumWatermarkConfig | undefined;
+  onAfterDownload?: () => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onExitSelectMode: () => void;
@@ -36,17 +41,30 @@ function supportsFileShare(): boolean {
   }
 }
 
+function sanitizeZipName(raw: string): string {
+  const cleaned = raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return cleaned ? `RunROOE-${cleaned}` : 'RunROOE-photos';
+}
+
 export function BatchDownloadBar({
   selectedIds,
   totalAvailable,
   albumLabel,
   accessKey,
+  getWatermarkByFileId,
+  onAfterDownload,
   onSelectAll,
   onClearSelection,
   onExitSelectMode,
 }: BatchDownloadBarProps) {
   const toast = useToast();
   const [sharingProgress, setSharingProgress] = useState<string | null>(null);
+  const [zipProgress, setZipProgress] = useState<string | null>(null);
   const [zipSubmitting, setZipSubmitting] = useState(false);
 
   const canShareFiles = useMemo(() => supportsFileShare(), []);
@@ -55,7 +73,15 @@ export function BatchDownloadBar({
   const exceedsShareLimit = count > MAX_SHARE_PHOTOS;
   const allCapSelected = count >= Math.min(totalAvailable, MAX_ZIP_PHOTOS) && count > 0;
 
-  const handleDownloadZip = () => {
+  const hasAnyWatermark = useMemo(
+    () =>
+      Boolean(
+        getWatermarkByFileId && selectedIds.some((id) => Boolean(getWatermarkByFileId(id)))
+      ),
+    [getWatermarkByFileId, selectedIds]
+  );
+
+  const handleDownloadZip = async () => {
     if (count === 0) {
       toast.info('Hãy chạm vào ít nhất 1 ảnh để chọn tải.');
       return;
@@ -65,33 +91,91 @@ export function BatchDownloadBar({
       return;
     }
 
+    // Nếu không có ảnh nào bật Watermark -> giữ nguyên luồng stream ZIP trực tiếp từ Worker
+    if (!hasAnyWatermark) {
+      setZipSubmitting(true);
+      try {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/api/download-zip';
+        form.style.display = 'none';
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'payload';
+        input.value = JSON.stringify({
+          file_ids: selectedIds,
+          album: albumLabel,
+          ...(accessKey ? { access_key: accessKey } : {}),
+        });
+
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        toast.success(
+          `Đang bắt đầu tải file ZIP gồm ${count} ảnh gốc (~${count * 7}–${count * 10} MB). Hãy giữ màn hình mở trong lúc tải!`
+        );
+        onAfterDownload?.();
+      } finally {
+        window.setTimeout(() => setZipSubmitting(false), 1800);
+      }
+      return;
+    }
+
+    // Có bật Watermark -> tải ảnh gốc từ proxy, đóng dấu full-res trên Canvas rồi nén ZIP ngay tại trình duyệt
     setZipSubmitting(true);
+    setZipProgress(`Đang xử lý 0/${count} ảnh...`);
     try {
-      // Dùng form POST ẩn để trình duyệt stream trực tiếp file ZIP về máy (không tốn RAM tab)
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = '/api/download-zip';
-      form.style.display = 'none';
+      const entries: ClientZipEntry[] = [];
+      const keyQuery = accessKey ? `?key=${encodeURIComponent(accessKey)}` : '';
+      for (let i = 0; i < selectedIds.length; i++) {
+        const id = selectedIds[i];
+        setZipProgress(`Đang đóng logo ${i + 1}/${count}...`);
+        const res = await fetch(`/api/photo/${encodeURIComponent(id)}${keyQuery}`, {
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errJson.error || `Không tải được ảnh số ${i + 1}.`);
+        }
+        let blob = await res.blob();
+        const wm = getWatermarkByFileId?.(id);
+        if (wm) {
+          blob = await applyWatermarkToImageBlob(blob, wm);
+        }
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        const seq = String(i + 1).padStart(2, '0');
+        entries.push({
+          filename: `RunROOE_${seq}_${id.slice(0, 8)}.jpg`,
+          data: buf,
+        });
+      }
 
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'payload';
-      input.value = JSON.stringify({
-        file_ids: selectedIds,
-        album: albumLabel,
-        ...(accessKey ? { access_key: accessKey } : {}),
-      });
+      setZipProgress('Đang đóng gói ZIP...');
+      const zipBlob = buildClientZipBlob(entries);
+      const blobUrl = URL.createObjectURL(zipBlob);
+      try {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${sanitizeZipName(albumLabel)}-${entries.length}anh.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 6000);
+      }
 
-      form.appendChild(input);
-      document.body.appendChild(form);
-      form.submit();
-      document.body.removeChild(form);
-
-      toast.success(
-        `Đang bắt đầu tải file ZIP gồm ${count} ảnh gốc (~${count * 7}–${count * 10} MB). Hãy giữ màn hình mở trong lúc tải!`
+      toast.success(`Đã tải file ZIP gồm ${entries.length} ảnh đã đóng logo CLB!`);
+      onAfterDownload?.();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Không thể tạo file ZIP lúc này. Hãy thử lại.'
       );
     } finally {
-      window.setTimeout(() => setZipSubmitting(false), 1800);
+      setZipSubmitting(false);
+      setZipProgress(null);
     }
   };
 
@@ -113,7 +197,10 @@ export function BatchDownloadBar({
       const keyQuery = accessKey ? `?key=${encodeURIComponent(accessKey)}` : '';
       for (let i = 0; i < selectedIds.length; i++) {
         const id = selectedIds[i];
-        setSharingProgress(`Đang tải ảnh gốc ${i + 1}/${count}...`);
+        const wm = getWatermarkByFileId?.(id);
+        setSharingProgress(
+          wm ? `Đang đóng logo ${i + 1}/${count}...` : `Đang tải ảnh gốc ${i + 1}/${count}...`
+        );
         const res = await fetch(`/api/photo/${encodeURIComponent(id)}${keyQuery}`, {
           credentials: 'include',
         });
@@ -121,7 +208,10 @@ export function BatchDownloadBar({
           const errJson = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(errJson.error || `Không tải được ảnh số ${i + 1} từ Google Drive.`);
         }
-        const blob = await res.blob();
+        let blob = await res.blob();
+        if (wm) {
+          blob = await applyWatermarkToImageBlob(blob, wm);
+        }
         const ext = blob.type.includes('png')
           ? 'png'
           : blob.type.includes('webp')
@@ -145,10 +235,10 @@ export function BatchDownloadBar({
         files,
         title: `Ảnh chạy bộ RunROOE (${files.length} ảnh)`,
       });
-      toast.success(`Đã mở bảng lưu ${files.length} ảnh gốc vào điện thoại!`);
+      toast.success(`Đã mở bảng lưu ${files.length} ảnh vào điện thoại!`);
+      onAfterDownload?.();
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        // Người dùng bấm Hủy trên bảng Share của iOS/Android
         return;
       }
       toast.error(
@@ -222,7 +312,7 @@ export function BatchDownloadBar({
           </div>
         </div>
 
-        {/* Hàng dưới: Nút Tải ZIP (Giải pháp 1) + Nút Lưu vào Ảnh Mobile (Giải pháp 2) */}
+        {/* Hàng dưới: Nút Tải ZIP + Nút Lưu vào Ảnh Mobile */}
         <div className="flex flex-col gap-2 border-t border-white/10 pt-2.5 sm:flex-row">
           <button
             type="button"
@@ -236,14 +326,18 @@ export function BatchDownloadBar({
               <Archive className="h-4 w-4" />
             )}
             <span>
-              {count > 0 ? `Tải file ZIP (${count} ảnh gốc)` : 'Chọn ảnh để tải file ZIP'}
+              {zipProgress
+                ? zipProgress
+                : count > 0
+                  ? `Tải file ZIP (${count} ảnh gốc)`
+                  : 'Chọn ảnh để tải file ZIP'}
             </span>
           </button>
 
           {canShareFiles && (
             <button
               type="button"
-              disabled={count === 0 || Boolean(sharingProgress)}
+              disabled={count === 0 || zipSubmitting || Boolean(sharingProgress)}
               onClick={handleNativeShareSave}
               className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm ${
                 exceedsShareLimit

@@ -5,6 +5,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronRight,
+  Coffee,
   Copy,
   Database,
   ExternalLink,
@@ -28,6 +29,7 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
+  Stamp,
   Trash2,
   Trophy,
   Users,
@@ -36,6 +38,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
 import { apiFetch } from '../utils/api';
 import { compressCoverImageToDataUrl } from '../utils/image';
+import { compressWatermarkLogoToDataUrl } from '../utils/watermark';
 import { QrPosterModal } from './QrPosterModal';
 import {
   StatusBadge,
@@ -60,6 +63,7 @@ import {
   CollaboratorOption,
   PineconeQuotaInfo,
   PrivateAlbumScope,
+  WatermarkPosition,
 } from './types';
 
 type AdminTab = 'overview' | 'albums' | 'users' | 'audit' | 'password';
@@ -125,6 +129,8 @@ export function AdminPage() {
   const [appSettings, setAppSettings] = useState<AdminAppSettings>({
     allow_all_albums: false,
     enable_bib_search: false,
+    enable_watermark: true,
+    enable_donate: true,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [pineconeQuota, setPineconeQuota] = useState<PineconeQuotaInfo | null>(null);
@@ -139,7 +145,7 @@ export function AdminPage() {
   const [newAccessPasscode, setNewAccessPasscode] = useState('');
   const [newPrivateScope, setNewPrivateScope] = useState<PrivateAlbumScope>('all_accounts');
 
-  // Modal cài đặt giải chạy (tên hiển thị, ngày, ghim, ảnh bìa, chế độ hiển thị)
+  // Modal cài đặt giải chạy (tên hiển thị, ngày, ghim, ảnh bìa, watermark, donate, chế độ hiển thị)
   const [editingVisAlbum, setEditingVisAlbum] = useState<AdminAlbum | null>(null);
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editEventDate, setEditEventDate] = useState('');
@@ -147,6 +153,19 @@ export function AdminPage() {
   const [editCoverImage, setEditCoverImage] = useState('');
   const [editCoverDirty, setEditCoverDirty] = useState(false);
   const [editCoverBusy, setEditCoverBusy] = useState(false);
+  const [editWatermarkEnabled, setEditWatermarkEnabled] = useState(false);
+  const [editWatermarkImage, setEditWatermarkImage] = useState('');
+  const [editWatermarkDirty, setEditWatermarkDirty] = useState(false);
+  const [editWatermarkBusy, setEditWatermarkBusy] = useState(false);
+  const [editWatermarkPosition, setEditWatermarkPosition] =
+    useState<WatermarkPosition>('bottom-right');
+  const [editWatermarkOpacity, setEditWatermarkOpacity] = useState(85);
+  const [editWatermarkScale, setEditWatermarkScale] = useState(18);
+  const [editDonateEnabled, setEditDonateEnabled] = useState(false);
+  const [editDonateBankCode, setEditDonateBankCode] = useState('');
+  const [editDonateAccountNo, setEditDonateAccountNo] = useState('');
+  const [editDonateAccountName, setEditDonateAccountName] = useState('');
+  const [editDonateMessage, setEditDonateMessage] = useState('');
   const [editVis, setEditVis] = useState<AlbumVisibility>('public');
   const [editPasscode, setEditPasscode] = useState('');
   const [editScope, setEditScope] = useState<PrivateAlbumScope>('all_accounts');
@@ -240,7 +259,9 @@ export function AdminPage() {
     }
   }, []);
 
-  const handleToggleSetting = async (key: 'allow_all_albums' | 'enable_bib_search') => {
+  const handleToggleSetting = async (
+    key: 'allow_all_albums' | 'enable_bib_search' | 'enable_watermark' | 'enable_donate'
+  ) => {
     if (!user || user.role !== 'super_admin' || settingsSaving) return;
     const nextValue = !appSettings[key];
     setSettingsSaving(true);
@@ -259,11 +280,23 @@ export function AdminPage() {
             ? 'Đã BẬT tùy chọn "Tất cả giải chạy" trên trang tìm ảnh.'
             : 'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy" — VĐV sẽ chọn từng giải cụ thể.'
         );
-      } else {
+      } else if (key === 'enable_bib_search') {
         toast.success(
           res.settings.enable_bib_search
             ? 'Đã BẬT tìm kiếm bổ sung bằng Số BIB (OCR sẽ tự chạy khi quét ảnh mới hoặc bấm "Quét BIB").'
             : 'Đã TẮT tìm kiếm bằng Số BIB trên trang chủ và bỏ qua bước OCR khi quét.'
+        );
+      } else if (key === 'enable_watermark') {
+        toast.success(
+          res.settings.enable_watermark
+            ? 'Đã BẬT đóng Watermark / Logo CLB trên toàn hệ thống (áp dụng cho các giải có bật Watermark).'
+            : 'Đã TẮT Watermark toàn hệ thống — VĐV sẽ xem và tải ảnh không đóng logo.'
+        );
+      } else {
+        toast.success(
+          res.settings.enable_donate
+            ? 'Đã BẬT tính năng "Mời cà phê" (VietQR) cho các giải có nhập số tài khoản.'
+            : 'Đã TẮT tính năng "Mời cà phê" (VietQR) trên toàn bộ trang tìm ảnh.'
         );
       }
     } catch (err) {
@@ -485,6 +518,21 @@ export function AdminPage() {
     }
   };
 
+  const handlePickWatermarkFile = async (file: File | undefined) => {
+    if (!file) return;
+    setEditWatermarkBusy(true);
+    try {
+      const dataUrl = await compressWatermarkLogoToDataUrl(file);
+      setEditWatermarkImage(dataUrl);
+      setEditWatermarkDirty(true);
+      toast.success('Đã nén logo Watermark giữ nền trong suốt!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể đọc file logo Watermark.');
+    } finally {
+      setEditWatermarkBusy(false);
+    }
+  };
+
   const handleOpenVisibilityModal = (album: AdminAlbum) => {
     setEditingVisAlbum(album);
     setEditDisplayName(album.display_name || album.album_name);
@@ -492,6 +540,17 @@ export function AdminPage() {
     setEditIsPinned(Boolean(album.is_pinned));
     setEditCoverImage(album.cover_image_url || '');
     setEditCoverDirty(false);
+    setEditWatermarkEnabled(Boolean(album.watermark_enabled));
+    setEditWatermarkImage(album.watermark_image_url || '');
+    setEditWatermarkDirty(false);
+    setEditWatermarkPosition(album.watermark_position || 'bottom-right');
+    setEditWatermarkOpacity(album.watermark_opacity ?? 85);
+    setEditWatermarkScale(album.watermark_scale ?? 18);
+    setEditDonateEnabled(Boolean(album.donate_enabled));
+    setEditDonateBankCode(album.donate_bank_code || '');
+    setEditDonateAccountNo(album.donate_account_no || '');
+    setEditDonateAccountName(album.donate_account_name || '');
+    setEditDonateMessage(album.donate_message || '');
     setEditVis(album.visibility || 'public');
     setEditPasscode(album.access_passcode || '');
     setEditScope(album.private_scope || 'all_accounts');
@@ -514,6 +573,15 @@ export function AdminPage() {
         display_name: editDisplayName.trim(),
         event_date: editEventDate.trim(),
         is_pinned: editIsPinned,
+        watermark_enabled: editWatermarkEnabled,
+        watermark_position: editWatermarkPosition,
+        watermark_opacity: editWatermarkOpacity,
+        watermark_scale: editWatermarkScale,
+        donate_enabled: editDonateEnabled,
+        donate_bank_code: editDonateBankCode.trim(),
+        donate_account_no: editDonateAccountNo.trim(),
+        donate_account_name: editDonateAccountName.trim(),
+        donate_message: editDonateMessage.trim(),
         visibility: editVis,
         access_passcode: editVis === 'unlisted' ? editPasscode.trim() : '',
         private_scope: editScope,
@@ -526,6 +594,9 @@ export function AdminPage() {
       if (editCoverDirty) {
         patchPayload.cover_image = editCoverImage.trim();
       }
+      if (editWatermarkDirty) {
+        patchPayload.watermark_image = editWatermarkImage.trim();
+      }
 
       const res = await apiFetch<{
         ok: boolean;
@@ -533,6 +604,16 @@ export function AdminPage() {
         event_date: string;
         is_pinned: boolean;
         cover_image_url?: string;
+        watermark_enabled?: boolean;
+        watermark_image_url?: string;
+        watermark_position?: WatermarkPosition;
+        watermark_opacity?: number;
+        watermark_scale?: number;
+        donate_enabled?: boolean;
+        donate_bank_code?: string;
+        donate_account_no?: string;
+        donate_account_name?: string;
+        donate_message?: string;
         visibility: AlbumVisibility;
         access_token: string;
         access_passcode: string;
@@ -550,6 +631,16 @@ export function AdminPage() {
         event_date: res.event_date,
         is_pinned: res.is_pinned,
         cover_image_url: res.cover_image_url ?? editingVisAlbum.cover_image_url,
+        watermark_enabled: res.watermark_enabled ?? editWatermarkEnabled,
+        watermark_image_url: res.watermark_image_url ?? editingVisAlbum.watermark_image_url,
+        watermark_position: res.watermark_position ?? editWatermarkPosition,
+        watermark_opacity: res.watermark_opacity ?? editWatermarkOpacity,
+        watermark_scale: res.watermark_scale ?? editWatermarkScale,
+        donate_enabled: res.donate_enabled ?? editDonateEnabled,
+        donate_bank_code: res.donate_bank_code ?? editDonateBankCode,
+        donate_account_no: res.donate_account_no ?? editDonateAccountNo,
+        donate_account_name: res.donate_account_name ?? editDonateAccountName,
+        donate_message: res.donate_message ?? editDonateMessage,
         visibility: res.visibility,
         access_token: res.access_token,
         access_passcode: res.access_passcode,
@@ -965,6 +1056,8 @@ export function AdminPage() {
   const renderDisplaySettingsCard = () => {
     const allowAll = appSettings.allow_all_albums;
     const allowBib = appSettings.enable_bib_search;
+    const allowWatermark = appSettings.enable_watermark;
+    const allowDonate = appSettings.enable_donate;
     const isSuperAdmin = user.role === 'super_admin';
     return (
       <section className="divide-y divide-[#E8E6DF] rounded-2xl border border-[#E8E6DF] bg-white px-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:px-5">
@@ -1051,6 +1144,93 @@ export function AdminPage() {
             <span
               className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
                 allowBib ? 'translate-x-7' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Công tắc 3: Đóng Watermark / Logo CLB thông minh */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Stamp className="h-4 w-4 text-[#E94E24]" />
+              <h2 className="text-sm font-extrabold text-[#111418]">
+                Đóng Watermark / Logo CLB thông minh
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  allowWatermark
+                    ? 'bg-[#E8F7F0] text-[#0D9459]'
+                    : 'bg-[#F1EFE9] text-[#5A6270]'
+                }`}
+              >
+                {allowWatermark ? 'Đang bật (theo từng giải)' : 'Đang tắt toàn hệ thống'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#5A6270]">
+              Ảnh gốc trên Google Drive được giữ sạch 100%. Khi <strong>Bật</strong>, các giải có
+              tải lên Logo trong phần <strong>Cài đặt giải</strong> sẽ tự động đóng dấu khi VĐV xem
+              hoặc tải về.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allowWatermark}
+            aria-label="Bật hoặc tắt đóng Watermark toàn hệ thống"
+            disabled={!isSuperAdmin || settingsSaving}
+            onClick={() => handleToggleSetting('enable_watermark')}
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
+              allowWatermark ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
+            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                allowWatermark ? 'translate-x-7' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Công tắc 4: Mời cà phê (Donate via VietQR) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Coffee className="h-4 w-4 text-[#E94E24]" />
+              <h2 className="text-sm font-extrabold text-[#111418]">
+                &ldquo;Mời cà phê&rdquo; (Donate via VietQR động)
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  allowDonate
+                    ? 'bg-[#E8F7F0] text-[#0D9459]'
+                    : 'bg-[#F1EFE9] text-[#5A6270]'
+                }`}
+              >
+                {allowDonate ? 'Đang bật (tự ẩn nếu trống STK)' : 'Đang tắt toàn hệ thống'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#5A6270]">
+              Tự động tạo mã VietQR động theo ngân hàng và số tài khoản của từng giải/nhiếp ảnh
+              gia. Tắt công tắc này sẽ ẩn toàn bộ nút Mời cà phê trên mọi giải.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allowDonate}
+            aria-label="Bật hoặc tắt tính năng Mời cà phê VietQR"
+            disabled={!isSuperAdmin || settingsSaving}
+            onClick={() => handleToggleSetting('enable_donate')}
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
+              allowDonate ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
+            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                allowDonate ? 'translate-x-7' : 'translate-x-1'
               }`}
             />
           </button>
@@ -2304,12 +2484,25 @@ export function AdminPage() {
         <AlbumEditModal
           album={editingVisAlbum}
           isSuperAdmin={user.role === 'super_admin'}
+          globalWatermarkEnabled={appSettings.enable_watermark}
+          globalDonateEnabled={appSettings.enable_donate}
           editOwner={editOwner}
           editDisplayName={editDisplayName}
           editEventDate={editEventDate}
           editIsPinned={editIsPinned}
           editCoverImage={editCoverImage}
           editCoverBusy={editCoverBusy}
+          editWatermarkEnabled={editWatermarkEnabled}
+          editWatermarkImage={editWatermarkImage}
+          editWatermarkBusy={editWatermarkBusy}
+          editWatermarkPosition={editWatermarkPosition}
+          editWatermarkOpacity={editWatermarkOpacity}
+          editWatermarkScale={editWatermarkScale}
+          editDonateEnabled={editDonateEnabled}
+          editDonateBankCode={editDonateBankCode}
+          editDonateAccountNo={editDonateAccountNo}
+          editDonateAccountName={editDonateAccountName}
+          editDonateMessage={editDonateMessage}
           editVis={editVis}
           editPasscode={editPasscode}
           editScope={editScope}
@@ -2335,6 +2528,24 @@ export function AdminPage() {
             setEditCoverDirty(true);
           }}
           onPickCoverFile={(file) => handlePickCoverFile(file, 'edit')}
+          onWatermarkEnabledChange={setEditWatermarkEnabled}
+          onWatermarkClear={() => {
+            setEditWatermarkImage('');
+            setEditWatermarkDirty(true);
+          }}
+          onWatermarkUrlChange={(v) => {
+            setEditWatermarkImage(v);
+            setEditWatermarkDirty(true);
+          }}
+          onPickWatermarkFile={handlePickWatermarkFile}
+          onWatermarkPositionChange={setEditWatermarkPosition}
+          onWatermarkOpacityChange={setEditWatermarkOpacity}
+          onWatermarkScaleChange={setEditWatermarkScale}
+          onDonateEnabledChange={setEditDonateEnabled}
+          onDonateBankCodeChange={setEditDonateBankCode}
+          onDonateAccountNoChange={setEditDonateAccountNo}
+          onDonateAccountNameChange={setEditDonateAccountName}
+          onDonateMessageChange={setEditDonateMessage}
           onVisChange={setEditVis}
           onPasscodeChange={setEditPasscode}
           onScopeChange={setEditScope}

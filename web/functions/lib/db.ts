@@ -87,6 +87,14 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
       `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
        VALUES ('enable_bib_search', '0', 'system')`
     ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('enable_watermark', '1', 'system')`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('enable_donate', '1', 'system')`
+    ),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS photo_bibs (
         album_id INTEGER NOT NULL,
@@ -157,6 +165,16 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     `ALTER TABLE albums ADD COLUMN event_date TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE albums ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN watermark_enabled INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE albums ADD COLUMN watermark_image TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN watermark_position TEXT NOT NULL DEFAULT 'bottom-right'`,
+    `ALTER TABLE albums ADD COLUMN watermark_opacity INTEGER NOT NULL DEFAULT 85`,
+    `ALTER TABLE albums ADD COLUMN watermark_scale INTEGER NOT NULL DEFAULT 18`,
+    `ALTER TABLE albums ADD COLUMN donate_enabled INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE albums ADD COLUMN donate_bank_code TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN donate_account_no TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN donate_account_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN donate_message TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of albumAlterStatements) {
     try {
@@ -351,11 +369,15 @@ export async function recomputeAlbumAggregate(db: D1Database, albumId: number): 
 interface AppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
+  enable_watermark: boolean;
+  enable_donate: boolean;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettings = {
   allow_all_albums: false,
   enable_bib_search: false,
+  enable_watermark: true,
+  enable_donate: true,
 };
 
 export async function getAppSettings(db: D1Database | undefined): Promise<AppSettings> {
@@ -374,6 +396,10 @@ export async function getAppSettings(db: D1Database | undefined): Promise<AppSet
         settings.allow_all_albums = truthy;
       } else if (row.key === 'enable_bib_search') {
         settings.enable_bib_search = truthy;
+      } else if (row.key === 'enable_watermark') {
+        settings.enable_watermark = truthy;
+      } else if (row.key === 'enable_donate') {
+        settings.enable_donate = truthy;
       }
     }
     return settings;
@@ -404,6 +430,13 @@ export async function setAppSetting(
 
 export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
+export type WatermarkPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-left'
+  | 'bottom-center'
+  | 'center';
 
 export interface AlbumAccessMeta {
   id: number;
@@ -412,6 +445,16 @@ export interface AlbumAccessMeta {
   event_date: string;
   is_pinned: boolean;
   cover_ref: string;
+  watermark_enabled: boolean;
+  watermark_ref: string;
+  watermark_position: WatermarkPosition;
+  watermark_opacity: number;
+  watermark_scale: number;
+  donate_enabled: boolean;
+  donate_bank_code: string;
+  donate_account_no: string;
+  donate_account_name: string;
+  donate_message: string;
   updated_at: string;
   total_photos: number;
   indexed_photos: number;
@@ -423,7 +466,7 @@ export interface AlbumAccessMeta {
   collaborators: string[];
 }
 
-const MAX_INLINE_COVER_CHARS = 320_000; // ~240KB binary WebP/JPEG tối đa
+const MAX_INLINE_COVER_CHARS = 320_000; // ~240KB binary WebP/JPEG/PNG tối đa
 
 /**
  * Chuẩn hóa ảnh bìa đầu vào:
@@ -489,6 +532,90 @@ export function resolvePublicCoverUrl(
     return `/api/albums/cover/${albumId}${qs ? `?${qs}` : ''}`;
   }
   return ref;
+}
+
+export function normalizeWatermarkPosition(raw: unknown): WatermarkPosition {
+  if (
+    raw === 'bottom-right' ||
+    raw === 'bottom-left' ||
+    raw === 'top-right' ||
+    raw === 'top-left' ||
+    raw === 'bottom-center' ||
+    raw === 'center'
+  ) {
+    return raw;
+  }
+  return 'bottom-right';
+}
+
+export function normalizeWatermarkOpacity(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 85;
+  return Math.max(20, Math.min(100, Math.round(n)));
+}
+
+export function normalizeWatermarkScale(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 18;
+  return Math.max(10, Math.min(35, Math.round(n)));
+}
+
+export function normalizeWatermarkInput(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; error: string } {
+  const checked = normalizeCoverInput(raw);
+  if (!checked.ok) {
+    return {
+      ok: false,
+      error: checked.error.replace(/ảnh bìa/gi, 'logo Watermark'),
+    };
+  }
+  return checked;
+}
+
+/**
+ * Luôn trỏ về endpoint same-origin `/api/albums/watermark/:id` để HTML5 Canvas vẽ được không dính CORS.
+ */
+export function resolvePublicWatermarkUrl(
+  albumId: number,
+  watermarkRef: string,
+  updatedAt?: string,
+  accessKey?: string
+): string {
+  const ref = (watermarkRef || '').trim();
+  if (!ref) return '';
+  const params = new URLSearchParams();
+  if (updatedAt) params.set('v', updatedAt);
+  if (accessKey) params.set('key', accessKey);
+  const qs = params.toString();
+  return `/api/albums/watermark/${albumId}${qs ? `?${qs}` : ''}`;
+}
+
+export function normalizeBankCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 16);
+}
+
+export function normalizeAccountNo(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 30);
+}
+
+export function normalizeDonateAccountName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 80);
+}
+
+export function normalizeDonateMessage(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 160);
 }
 
 export function normalizeVisibility(raw: unknown): AlbumVisibility {
@@ -657,6 +784,10 @@ export async function getAlbumAccessMap(
           `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
                   total_photos, indexed_photos,
                   CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
+                  watermark_enabled,
+                  CASE WHEN watermark_image LIKE 'data:%' THEN '__inline__' ELSE watermark_image END AS watermark_ref,
+                  watermark_position, watermark_opacity, watermark_scale,
+                  donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
                   visibility, access_token, access_passcode, private_scope, created_by
            FROM albums`
         )
@@ -670,6 +801,16 @@ export async function getAlbumAccessMap(
           total_photos: number;
           indexed_photos: number;
           cover_ref: string;
+          watermark_enabled: number;
+          watermark_ref: string;
+          watermark_position: string;
+          watermark_opacity: number;
+          watermark_scale: number;
+          donate_enabled: number;
+          donate_bank_code: string;
+          donate_account_no: string;
+          donate_account_name: string;
+          donate_message: string;
           visibility: string;
           access_token: string;
           access_passcode: string;
@@ -699,6 +840,16 @@ export async function getAlbumAccessMap(
         event_date: (row.event_date || '').trim(),
         is_pinned: Boolean(row.is_pinned),
         cover_ref: (row.cover_ref || '').trim(),
+        watermark_enabled: Boolean(row.watermark_enabled),
+        watermark_ref: (row.watermark_ref || '').trim(),
+        watermark_position: normalizeWatermarkPosition(row.watermark_position),
+        watermark_opacity: normalizeWatermarkOpacity(row.watermark_opacity),
+        watermark_scale: normalizeWatermarkScale(row.watermark_scale),
+        donate_enabled: Boolean(row.donate_enabled),
+        donate_bank_code: normalizeBankCode(row.donate_bank_code),
+        donate_account_no: normalizeAccountNo(row.donate_account_no),
+        donate_account_name: normalizeDonateAccountName(row.donate_account_name),
+        donate_message: normalizeDonateMessage(row.donate_message),
         updated_at: (row.updated_at || '').trim(),
         total_photos: row.total_photos || 0,
         indexed_photos: row.indexed_photos || 0,

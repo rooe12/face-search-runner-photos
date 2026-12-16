@@ -9,6 +9,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Coffee,
   Download,
   Hash,
   KeyRound,
@@ -28,6 +29,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { SelfieUploader } from './components/SelfieUploader';
 import { PhotoGrid } from './components/PhotoGrid';
 import { LightboxModal } from './components/LightboxModal';
+import { DonateModal } from './components/DonateModal';
 import { SearchStage, SearchStepper } from './components/SearchStepper';
 import {
   BatchDownloadBar,
@@ -36,8 +38,10 @@ import {
 } from './components/BatchDownloadBar';
 import { useToast } from './components/ToastProvider';
 import {
+  AlbumDonateConfig,
   AlbumSummary,
   AlbumsResponse,
+  AlbumWatermarkConfig,
   PreparedSelfie,
   SearchErrorResponse,
   SearchResponse,
@@ -91,7 +95,13 @@ export default function App() {
   // Chế độ chọn nhiều ảnh để tải ZIP / Lưu vào Thư viện Ảnh
   const [selectMode, setSelectMode] = useState<boolean>(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [donateModalTarget, setDonateModalTarget] = useState<{
+    albumLabel: string;
+    donate: AlbumDonateConfig;
+  } | null>(null);
+  const [showPostDownloadDonateHint, setShowPostDownloadDonateHint] = useState<boolean>(false);
 
+  const donatePromptShownRef = useRef<boolean>(false);
   const lastQueryParamsRef = useRef<{ album: string; threshold: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const stageTimerRef = useRef<number | null>(null);
@@ -348,12 +358,88 @@ export default function App() {
     lastQueryParamsRef.current = null;
   }, []);
 
+  const albumMetaByName = useMemo(() => {
+    const map = new Map<string, AlbumSummary>();
+    for (const a of albums) {
+      map.set(a.name, a);
+    }
+    if (unlockedAlbum) {
+      map.set(unlockedAlbum.name, unlockedAlbum);
+    }
+    return map;
+  }, [albums, unlockedAlbum]);
+
   const getAlbumDisplayName = useCallback(
     (albumName: string) => {
-      const found = albums.find((a) => a.name === albumName);
+      const found = albumMetaByName.get(albumName);
       return found?.display_name || albumName;
     },
-    [albums]
+    [albumMetaByName]
+  );
+
+  const getWatermarkForPhoto = useCallback(
+    (item: SearchResultItem): AlbumWatermarkConfig | undefined => {
+      const albName = item.album_name || (selectedAlbum !== 'all' ? selectedAlbum : '');
+      return albName ? albumMetaByName.get(albName)?.watermark : undefined;
+    },
+    [albumMetaByName, selectedAlbum]
+  );
+
+  const getDonateForPhoto = useCallback(
+    (item: SearchResultItem): AlbumDonateConfig | undefined => {
+      const albName = item.album_name || (selectedAlbum !== 'all' ? selectedAlbum : '');
+      return albName ? albumMetaByName.get(albName)?.donate : undefined;
+    },
+    [albumMetaByName, selectedAlbum]
+  );
+
+  const activeAlbumDonate = useMemo(() => {
+    if (selectedAlbum && selectedAlbum !== 'all') {
+      const meta = albumMetaByName.get(selectedAlbum);
+      if (meta?.donate) {
+        return {
+          albumLabel: meta.display_name || meta.name,
+          donate: meta.donate,
+        };
+      }
+    }
+    for (const item of results) {
+      if (item.album_name) {
+        const meta = albumMetaByName.get(item.album_name);
+        if (meta?.donate) {
+          return {
+            albumLabel: meta.display_name || meta.name,
+            donate: meta.donate,
+          };
+        }
+      }
+    }
+    return null;
+  }, [selectedAlbum, albumMetaByName, results]);
+
+  const handleOpenDonateForPhoto = useCallback(
+    (item: SearchResultItem) => {
+      const albName = item.album_name || (selectedAlbum !== 'all' ? selectedAlbum : '');
+      const meta = albName ? albumMetaByName.get(albName) : undefined;
+      if (meta?.donate) {
+        setDonateModalTarget({
+          albumLabel: meta.display_name || meta.name,
+          donate: meta.donate,
+        });
+      }
+    },
+    [albumMetaByName, selectedAlbum]
+  );
+
+  const handleAfterDownload = useCallback(
+    (item?: SearchResultItem) => {
+      if (donatePromptShownRef.current) return;
+      const donate = item ? getDonateForPhoto(item) : activeAlbumDonate?.donate;
+      if (!donate) return;
+      donatePromptShownRef.current = true;
+      setShowPostDownloadDonateHint(true);
+    },
+    [getDonateForPhoto, activeAlbumDonate]
   );
 
   const handleSelectAlbum = useCallback(
@@ -715,6 +801,17 @@ export default function App() {
 
             {sortedResults.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
+                {activeAlbumDonate && (
+                  <button
+                    type="button"
+                    onClick={() => setDonateModalTarget(activeAlbumDonate)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+                  >
+                    <Coffee className="h-3.5 w-3.5 text-amber-700" />
+                    <span>Mời cà phê</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -756,6 +853,38 @@ export default function App() {
             )}
           </div>
 
+          {/* Gợi ý nhẹ Mời cà phê sau khi VĐV tải ảnh lần đầu (không chặn luồng tải) */}
+          {showPostDownloadDonateHint && activeAlbumDonate && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-200 bg-gradient-to-r from-[#FFF8EB] to-[#FFF4EE] px-4 py-3 text-xs text-[#111418]">
+              <div className="flex items-center gap-2">
+                <Coffee className="h-4 w-4 shrink-0 text-[#E94E24]" />
+                <span>
+                  Thích ảnh đẹp từ giải <strong>{activeAlbumDonate.albumLabel}</strong>? Mời ekip
+                  nhiếp ảnh gia một ly cà phê tiếp sức nhé!
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDonateModalTarget(activeAlbumDonate);
+                    setShowPostDownloadDonateHint(false);
+                  }}
+                  className="cursor-pointer rounded-lg bg-[#E94E24] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#CC3D16]"
+                >
+                  Mở mã VietQR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPostDownloadDonateHint(false)}
+                  className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5A6270] hover:bg-[#F8F7F4]"
+                >
+                  Để sau
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Cảnh báo giới hạn số lượng ảnh tải tối đa khi bật chế độ Chọn nhiều */}
           {selectMode && sortedResults.length > 0 && (
             <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
@@ -777,8 +906,11 @@ export default function App() {
                 isSearching={false}
                 selectMode={selectMode}
                 selectedIds={selectedIds}
+                accessKey={accessKey}
+                getWatermark={getWatermarkForPhoto}
                 onToggleSelect={handleToggleSelect}
                 onSelectPhoto={(idx) => setLightboxIndex(idx)}
+                onAfterDownload={handleAfterDownload}
               />
 
               {visibleCount < sortedResults.length && (
@@ -1393,6 +1525,11 @@ export default function App() {
           totalAvailable={sortedResults.length}
           albumLabel={selectedAlbum === 'all' ? 'RunROOE' : selectedAlbum}
           accessKey={accessKey}
+          getWatermarkByFileId={(fileId) => {
+            const found = sortedResults.find((r) => r.drive_file_id === fileId);
+            return found ? getWatermarkForPhoto(found) : undefined;
+          }}
+          onAfterDownload={() => handleAfterDownload()}
           onSelectAll={handleSelectAllUpToLimit}
           onClearSelection={() => setSelectedIds(new Set())}
           onExitSelectMode={handleExitSelectMode}
@@ -1402,8 +1539,20 @@ export default function App() {
       <LightboxModal
         results={sortedResults}
         currentIndex={lightboxIndex}
+        accessKey={accessKey}
+        getWatermark={getWatermarkForPhoto}
+        getDonate={getDonateForPhoto}
+        onOpenDonate={handleOpenDonateForPhoto}
+        onAfterDownload={handleAfterDownload}
         onClose={() => setLightboxIndex(null)}
         onNavigate={(idx) => setLightboxIndex(idx)}
+      />
+
+      <DonateModal
+        isOpen={Boolean(donateModalTarget)}
+        albumLabel={donateModalTarget?.albumLabel || ''}
+        donate={donateModalTarget?.donate || null}
+        onClose={() => setDonateModalTarget(null)}
       />
     </div>
   );

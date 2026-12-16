@@ -1,15 +1,52 @@
-import { Copy, Globe, ImagePlus, Link2, Loader2, Lock, Pin, RefreshCw, Users, X } from 'lucide-react';
-import { AdminAlbum, AlbumVisibility, CollaboratorOption, PrivateAlbumScope } from '../types';
+import {
+  Coffee,
+  Copy,
+  Globe,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Lock,
+  Pin,
+  RefreshCw,
+  Stamp,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  AdminAlbum,
+  AlbumVisibility,
+  CollaboratorOption,
+  PrivateAlbumScope,
+  WatermarkPosition,
+} from '../types';
+import { VIETQR_BANKS, buildVietQrImageUrl } from '../../utils/vietqr';
+import {
+  WATERMARK_POSITIONS,
+  getWatermarkOverlayPositionClass,
+} from '../../utils/watermark';
 
 interface AlbumEditModalProps {
   album: AdminAlbum;
   isSuperAdmin: boolean;
+  globalWatermarkEnabled: boolean;
+  globalDonateEnabled: boolean;
   editOwner: string;
   editDisplayName: string;
   editEventDate: string;
   editIsPinned: boolean;
   editCoverImage: string;
   editCoverBusy: boolean;
+  editWatermarkEnabled: boolean;
+  editWatermarkImage: string;
+  editWatermarkBusy: boolean;
+  editWatermarkPosition: WatermarkPosition;
+  editWatermarkOpacity: number;
+  editWatermarkScale: number;
+  editDonateEnabled: boolean;
+  editDonateBankCode: string;
+  editDonateAccountNo: string;
+  editDonateAccountName: string;
+  editDonateMessage: string;
   editVis: AlbumVisibility;
   editPasscode: string;
   editScope: PrivateAlbumScope;
@@ -25,6 +62,18 @@ interface AlbumEditModalProps {
   onCoverClear: () => void;
   onCoverUrlChange: (v: string) => void;
   onPickCoverFile: (file: File | undefined) => void;
+  onWatermarkEnabledChange: (v: boolean) => void;
+  onWatermarkClear: () => void;
+  onWatermarkUrlChange: (v: string) => void;
+  onPickWatermarkFile: (file: File | undefined) => void;
+  onWatermarkPositionChange: (v: WatermarkPosition) => void;
+  onWatermarkOpacityChange: (v: number) => void;
+  onWatermarkScaleChange: (v: number) => void;
+  onDonateEnabledChange: (v: boolean) => void;
+  onDonateBankCodeChange: (v: string) => void;
+  onDonateAccountNoChange: (v: string) => void;
+  onDonateAccountNameChange: (v: string) => void;
+  onDonateMessageChange: (v: string) => void;
   onVisChange: (v: AlbumVisibility) => void;
   onPasscodeChange: (v: string) => void;
   onScopeChange: (v: PrivateAlbumScope) => void;
@@ -36,12 +85,25 @@ interface AlbumEditModalProps {
 export function AlbumEditModal({
   album,
   isSuperAdmin,
+  globalWatermarkEnabled,
+  globalDonateEnabled,
   editOwner,
   editDisplayName,
   editEventDate,
   editIsPinned,
   editCoverImage,
   editCoverBusy,
+  editWatermarkEnabled,
+  editWatermarkImage,
+  editWatermarkBusy,
+  editWatermarkPosition,
+  editWatermarkOpacity,
+  editWatermarkScale,
+  editDonateEnabled,
+  editDonateBankCode,
+  editDonateAccountNo,
+  editDonateAccountName,
+  editDonateMessage,
   editVis,
   editPasscode,
   editScope,
@@ -57,6 +119,18 @@ export function AlbumEditModal({
   onCoverClear,
   onCoverUrlChange,
   onPickCoverFile,
+  onWatermarkEnabledChange,
+  onWatermarkClear,
+  onWatermarkUrlChange,
+  onPickWatermarkFile,
+  onWatermarkPositionChange,
+  onWatermarkOpacityChange,
+  onWatermarkScaleChange,
+  onDonateEnabledChange,
+  onDonateBankCodeChange,
+  onDonateAccountNoChange,
+  onDonateAccountNameChange,
+  onDonateMessageChange,
   onVisChange,
   onPasscodeChange,
   onScopeChange,
@@ -73,6 +147,16 @@ export function AlbumEditModal({
   const hasCurrentOwnerInOptions = collaboratorOptions.some(
     (u) => u.username.toLowerCase() === ownerLower
   );
+  const previewQrUrl =
+    editDonateEnabled && editDonateBankCode && editDonateAccountNo.trim()
+      ? buildVietQrImageUrl({
+          bankCode: editDonateBankCode,
+          accountNo: editDonateAccountNo.trim(),
+          accountName: editDonateAccountName.trim(),
+          amount: 30_000,
+          addInfo: `Moi ca phe ${editDisplayName.trim() || album.album_name}`,
+        })
+      : '';
   return (
     <div
       role="dialog"
@@ -415,6 +499,299 @@ export function AlbumEditModal({
                   </label>
                 );
               })}
+            </div>
+          )}
+        </div>
+
+        {/* Đóng Watermark / Logo CLB thông minh */}
+        <div className="mt-4 space-y-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Stamp className="h-3.5 w-3.5 text-[#E94E24]" />
+              <p className="text-xs font-extrabold text-[#111418]">
+                Đóng Watermark / Logo CLB thông minh
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-[#111418]">
+              <input
+                type="checkbox"
+                checked={editWatermarkEnabled}
+                onChange={(e) => onWatermarkEnabledChange(e.target.checked)}
+                className="h-4 w-4 accent-[#E94E24]"
+              />
+              <span>{editWatermarkEnabled ? 'Đang bật' : 'Đang tắt'}</span>
+            </label>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#5A6270]">
+            Ảnh gốc trên Google Drive được giữ sạch 100%. Logo tự co giãn theo cạnh ngắn của ảnh
+            và đóng dấu khi VĐV xem hoặc tải về.
+            {!globalWatermarkEnabled && (
+              <strong className="text-amber-700">
+                {' '}
+                (Lưu ý: Super Admin đang TẮT Watermark toàn hệ thống.)
+              </strong>
+            )}
+          </p>
+
+          {editWatermarkEnabled && (
+            <div className="space-y-3 border-t border-[#E8E6DF] pt-3">
+              {/* Upload Logo PNG */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#111418]">
+                  Logo Watermark (khuyên dùng PNG nền trong suốt)
+                </span>
+                {editWatermarkImage && (
+                  <button
+                    type="button"
+                    onClick={onWatermarkClear}
+                    className="cursor-pointer text-[11px] font-bold text-red-600 hover:underline"
+                  >
+                    Gỡ logo
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E8E6DF] bg-[repeating-conic-gradient(#e5e5e5_0%_25%,#ffffff_0%_50%)] bg-[length:12px_12px] p-1.5">
+                  {editWatermarkImage ? (
+                    <img
+                      src={editWatermarkImage}
+                      alt="Logo Watermark"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-[10px] font-semibold text-[#5A6270]">Chưa có logo</span>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
+                    {editWatermarkBusy ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3 w-3" />
+                    )}
+                    <span>{editWatermarkBusy ? 'Đang nén...' : 'Tải logo PNG'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg"
+                      className="sr-only"
+                      disabled={editWatermarkBusy}
+                      onChange={(e) => {
+                        onPickWatermarkFile(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    value={
+                      editWatermarkImage.startsWith('data:') || editWatermarkImage.startsWith('/api/')
+                        ? ''
+                        : editWatermarkImage
+                    }
+                    onChange={(e) => onWatermarkUrlChange(e.target.value)}
+                    placeholder="Hoặc dán link logo https://"
+                    className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Vị trí + Kích thước + Độ mờ */}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#111418]">
+                    Vị trí đặt logo
+                  </label>
+                  <select
+                    value={editWatermarkPosition}
+                    onChange={(e) => onWatermarkPositionChange(e.target.value as WatermarkPosition)}
+                    className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  >
+                    {WATERMARK_POSITIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#111418]">
+                    <span>Kích thước logo</span>
+                    <span className="font-mono text-[#E94E24]">{editWatermarkScale}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={10}
+                    max={35}
+                    step={1}
+                    value={editWatermarkScale}
+                    onChange={(e) => onWatermarkScaleChange(Number(e.target.value))}
+                    className="w-full accent-[#E94E24]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#111418]">
+                  <span>Độ rõ (Opacity)</span>
+                  <span className="font-mono text-[#E94E24]">{editWatermarkOpacity}%</span>
+                </label>
+                <input
+                  type="range"
+                  min={20}
+                  max={100}
+                  step={5}
+                  value={editWatermarkOpacity}
+                  onChange={(e) => onWatermarkOpacityChange(Number(e.target.value))}
+                  className="w-full accent-[#E94E24]"
+                />
+              </div>
+
+              {/* Live Preview trên ảnh mẫu / ảnh bìa */}
+              {editWatermarkImage && (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#5A6270]">
+                    Xem trước vị trí đóng logo
+                  </p>
+                  <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#E8E6DF] bg-gradient-to-br from-[#2B3340] via-[#465164] to-[#1D232B]">
+                    {editCoverImage && (
+                      <img
+                        src={editCoverImage}
+                        alt=""
+                        className="h-full w-full object-cover opacity-85"
+                      />
+                    )}
+                    <img
+                      src={editWatermarkImage}
+                      alt="Xem trước logo"
+                      className={`pointer-events-none absolute object-contain drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] ${getWatermarkOverlayPositionClass(
+                        editWatermarkPosition
+                      )}`}
+                      style={{
+                        opacity: Math.max(0.2, Math.min(1, editWatermarkOpacity / 100)),
+                        width: `${Math.max(14, Math.min(42, editWatermarkScale * 1.15))}%`,
+                        maxHeight: '36%',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Mời cà phê (Donate via VietQR động) */}
+        <div className="mt-4 space-y-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Coffee className="h-3.5 w-3.5 text-[#E94E24]" />
+              <p className="text-xs font-extrabold text-[#111418]">
+                Mời cà phê (Donate via VietQR)
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-[#111418]">
+              <input
+                type="checkbox"
+                checked={editDonateEnabled}
+                onChange={(e) => onDonateEnabledChange(e.target.checked)}
+                className="h-4 w-4 accent-[#E94E24]"
+              />
+              <span>{editDonateEnabled ? 'Đang bật' : 'Đang tắt'}</span>
+            </label>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#5A6270]">
+            Tự động tạo mã VietQR động theo số tài khoản của giải/nhiếp ảnh gia. Tự động ẩn hoàn
+            toàn nếu tắt hoặc để trống số tài khoản.
+            {!globalDonateEnabled && (
+              <strong className="text-amber-700">
+                {' '}
+                (Lưu ý: Super Admin đang TẮT Mời cà phê toàn hệ thống.)
+              </strong>
+            )}
+          </p>
+
+          {editDonateEnabled && (
+            <div className="space-y-2.5 border-t border-[#E8E6DF] pt-3">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#111418]">
+                    Ngân hàng (VietQR)
+                  </label>
+                  <select
+                    value={editDonateBankCode}
+                    onChange={(e) => onDonateBankCodeChange(e.target.value)}
+                    className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  >
+                    <option value="">-- Chọn ngân hàng --</option>
+                    {VIETQR_BANKS.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[#111418]">
+                    Số tài khoản
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={30}
+                    value={editDonateAccountNo}
+                    onChange={(e) => onDonateAccountNoChange(e.target.value)}
+                    placeholder="VD: 0123456789"
+                    className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-[#111418]">
+                  Tên chủ tài khoản (không dấu càng tốt)
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={editDonateAccountName}
+                  onChange={(e) => onDonateAccountNameChange(e.target.value)}
+                  placeholder="VD: NGUYEN VAN A"
+                  className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-[#111418]">
+                  Lời nhắn cảm ơn (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={editDonateMessage}
+                  onChange={(e) => onDonateMessageChange(e.target.value)}
+                  placeholder="Cảm ơn bạn đã ủng hộ ekip nhiếp ảnh gia!"
+                  className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-xs text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                />
+              </div>
+
+              {previewQrUrl && (
+                <div className="flex items-center gap-3 rounded-xl border border-[#E8E6DF] bg-white p-2.5">
+                  <img
+                    src={previewQrUrl}
+                    alt="Xem trước VietQR"
+                    className="h-24 w-24 shrink-0 rounded-lg border border-[#E8E6DF] object-contain"
+                  />
+                  <div className="min-w-0 text-[11px] leading-relaxed text-[#5A6270]">
+                    <p className="font-extrabold text-[#111418]">Xem trước mã VietQR (mẫu 30.000đ)</p>
+                    <p className="mt-0.5">
+                      Bạn có thể dùng app ngân hàng quét thử ngay để xác nhận đúng tên và số tài
+                      khoản trước khi bấm <strong>Lưu thay đổi</strong>.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

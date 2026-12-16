@@ -47,6 +47,13 @@ export interface AdminAlbumSource {
 
 export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
+export type WatermarkPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-left'
+  | 'bottom-center'
+  | 'center';
 
 export interface CollaboratorOption {
   username: string;
@@ -61,6 +68,16 @@ export interface AdminAlbum {
   event_date: string;
   is_pinned: boolean;
   cover_image_url?: string;
+  watermark_enabled?: boolean;
+  watermark_image_url?: string;
+  watermark_position?: WatermarkPosition;
+  watermark_opacity?: number;
+  watermark_scale?: number;
+  donate_enabled?: boolean;
+  donate_bank_code?: string;
+  donate_account_no?: string;
+  donate_account_name?: string;
+  donate_message?: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -96,6 +113,8 @@ export interface PineconeQuotaInfo {
 export interface AdminAppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
+  enable_watermark: boolean;
+  enable_donate: boolean;
 }
 
 export interface AuditLogEntry {

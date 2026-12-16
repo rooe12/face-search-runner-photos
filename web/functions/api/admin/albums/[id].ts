@@ -8,16 +8,26 @@ import {
 import {
   AlbumVisibility,
   PrivateAlbumScope,
+  WatermarkPosition,
   generateAccessToken,
   getAlbumCollaborators,
   getAppSettings,
+  normalizeAccountNo,
+  normalizeBankCode,
   normalizeCoverInput,
+  normalizeDonateAccountName,
+  normalizeDonateMessage,
   normalizeEventDate,
   normalizePrivateScope,
   normalizeVisibility,
+  normalizeWatermarkInput,
+  normalizeWatermarkOpacity,
+  normalizeWatermarkPosition,
+  normalizeWatermarkScale,
   recomputeAlbumAggregate,
   recordAuditLog,
   resolvePublicCoverUrl,
+  resolvePublicWatermarkUrl,
 } from '../../../lib/db';
 import { requireAdmin } from '../../../lib/auth';
 import { canManageAlbum, isAdminOrOwner } from '../../../lib/access';
@@ -35,6 +45,16 @@ interface AlbumRow {
   event_date?: string;
   is_pinned?: number;
   cover_image?: string;
+  watermark_enabled?: number;
+  watermark_image?: string;
+  watermark_position?: string;
+  watermark_opacity?: number;
+  watermark_scale?: number;
+  donate_enabled?: number;
+  donate_bank_code?: string;
+  donate_account_no?: string;
+  donate_account_name?: string;
+  donate_message?: string;
   updated_at?: string;
   drive_folder_id: string;
   drive_url: string;
@@ -56,7 +76,7 @@ interface AlbumSourceRow {
   created_by?: string;
 }
 
-// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, chế độ hiển thị
+// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, watermark, donate, chế độ hiển thị
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
@@ -87,6 +107,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     event_date?: string;
     is_pinned?: boolean;
     cover_image?: string;
+    watermark_enabled?: boolean;
+    watermark_image?: string;
+    watermark_position?: WatermarkPosition;
+    watermark_opacity?: number;
+    watermark_scale?: number;
+    donate_enabled?: boolean;
+    donate_bank_code?: string;
+    donate_account_no?: string;
+    donate_account_name?: string;
+    donate_message?: string;
     visibility?: AlbumVisibility;
     access_passcode?: string;
     private_scope?: PrivateAlbumScope;
@@ -141,6 +171,68 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     nextCoverImage = checked.value;
   }
 
+  const nextWatermarkEnabled =
+    body.watermark_enabled !== undefined
+      ? body.watermark_enabled
+        ? 1
+        : 0
+      : album.watermark_enabled
+        ? 1
+        : 0;
+
+  let nextWatermarkImage = album.watermark_image || '';
+  if (body.watermark_image !== undefined) {
+    const checked = normalizeWatermarkInput(body.watermark_image);
+    if (!checked.ok) {
+      return errorResponse(checked.error, 400);
+    }
+    nextWatermarkImage = checked.value;
+  }
+
+  const nextWatermarkPosition =
+    body.watermark_position !== undefined
+      ? normalizeWatermarkPosition(body.watermark_position)
+      : normalizeWatermarkPosition(album.watermark_position);
+
+  const nextWatermarkOpacity =
+    body.watermark_opacity !== undefined
+      ? normalizeWatermarkOpacity(body.watermark_opacity)
+      : normalizeWatermarkOpacity(album.watermark_opacity);
+
+  const nextWatermarkScale =
+    body.watermark_scale !== undefined
+      ? normalizeWatermarkScale(body.watermark_scale)
+      : normalizeWatermarkScale(album.watermark_scale);
+
+  const nextDonateEnabled =
+    body.donate_enabled !== undefined
+      ? body.donate_enabled
+        ? 1
+        : 0
+      : album.donate_enabled
+        ? 1
+        : 0;
+
+  const nextDonateBankCode =
+    body.donate_bank_code !== undefined
+      ? normalizeBankCode(body.donate_bank_code)
+      : normalizeBankCode(album.donate_bank_code);
+
+  const nextDonateAccountNo =
+    body.donate_account_no !== undefined
+      ? normalizeAccountNo(body.donate_account_no)
+      : normalizeAccountNo(album.donate_account_no);
+
+  const nextDonateAccountName =
+    body.donate_account_name !== undefined
+      ? normalizeDonateAccountName(body.donate_account_name)
+      : normalizeDonateAccountName(album.donate_account_name);
+
+  const nextDonateMessage =
+    body.donate_message !== undefined
+      ? normalizeDonateMessage(body.donate_message)
+      : normalizeDonateMessage(album.donate_message);
+
   const nextVisibility =
     body.visibility !== undefined
       ? normalizeVisibility(body.visibility)
@@ -172,6 +264,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
          event_date = ?,
          is_pinned = ?,
          cover_image = ?,
+         watermark_enabled = ?,
+         watermark_image = ?,
+         watermark_position = ?,
+         watermark_opacity = ?,
+         watermark_scale = ?,
+         donate_enabled = ?,
+         donate_bank_code = ?,
+         donate_account_no = ?,
+         donate_account_name = ?,
+         donate_message = ?,
          visibility = ?,
          access_token = ?,
          access_passcode = ?,
@@ -185,6 +287,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       nextEventDate,
       nextIsPinned,
       nextCoverImage,
+      nextWatermarkEnabled,
+      nextWatermarkImage,
+      nextWatermarkPosition,
+      nextWatermarkOpacity,
+      nextWatermarkScale,
+      nextDonateEnabled,
+      nextDonateBankCode,
+      nextDonateAccountNo,
+      nextDonateAccountName,
+      nextDonateMessage,
       nextVisibility,
       nextToken,
       nextVisibility === 'unlisted' ? nextPasscode : '',
@@ -261,6 +373,30 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   if (body.cover_image !== undefined) {
     changeNotes.push(nextCoverImage ? 'Cập nhật ảnh bìa' : 'Xóa ảnh bìa');
   }
+  if (
+    body.watermark_enabled !== undefined ||
+    body.watermark_image !== undefined ||
+    body.watermark_position !== undefined ||
+    body.watermark_opacity !== undefined ||
+    body.watermark_scale !== undefined
+  ) {
+    changeNotes.push(
+      nextWatermarkEnabled
+        ? `Watermark: BẬT (${nextWatermarkPosition}, ${nextWatermarkOpacity}%, ${nextWatermarkScale}%)`
+        : 'Watermark: TẮT'
+    );
+  }
+  if (
+    body.donate_enabled !== undefined ||
+    body.donate_bank_code !== undefined ||
+    body.donate_account_no !== undefined
+  ) {
+    changeNotes.push(
+      nextDonateEnabled && nextDonateBankCode && nextDonateAccountNo
+        ? `Mời cà phê: BẬT (${nextDonateBankCode} • ${nextDonateAccountNo})`
+        : 'Mời cà phê: TẮT'
+    );
+  }
 
   await recordAuditLog(env.ADMIN_DB, {
     actorUsername: auth.user.username,
@@ -285,6 +421,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     event_date: nextEventDate,
     is_pinned: Boolean(nextIsPinned),
     cover_image_url: resolvePublicCoverUrl(album.id, nextCoverImage, nowTag, nextToken),
+    watermark_enabled: Boolean(nextWatermarkEnabled),
+    watermark_image_url: resolvePublicWatermarkUrl(album.id, nextWatermarkImage, nowTag, nextToken),
+    watermark_position: nextWatermarkPosition,
+    watermark_opacity: nextWatermarkOpacity,
+    watermark_scale: nextWatermarkScale,
+    donate_enabled: Boolean(nextDonateEnabled),
+    donate_bank_code: nextDonateBankCode,
+    donate_account_no: nextDonateAccountNo,
+    donate_account_name: nextDonateAccountName,
+    donate_message: nextDonateMessage,
     visibility: nextVisibility,
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',

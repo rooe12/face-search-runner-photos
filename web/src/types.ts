@@ -26,6 +26,28 @@ export interface SearchErrorResponse {
 
 export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 
+export type WatermarkPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-left'
+  | 'bottom-center'
+  | 'center';
+
+export interface AlbumWatermarkConfig {
+  url: string;
+  position: WatermarkPosition;
+  opacity: number;
+  scale: number;
+}
+
+export interface AlbumDonateConfig {
+  bank_code: string;
+  account_no: string;
+  account_name: string;
+  message: string;
+}
+
 export interface AlbumSummary {
   name: string;
   display_name?: string;
@@ -37,11 +59,15 @@ export interface AlbumSummary {
   count?: number;
   visibility?: AlbumVisibility;
   requires_passcode?: boolean;
+  watermark?: AlbumWatermarkConfig;
+  donate?: AlbumDonateConfig;
 }
 
 interface PublicAppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
+  enable_watermark?: boolean;
+  enable_donate?: boolean;
 }
 
 export interface ViewerInfo {
