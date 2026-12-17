@@ -92,6 +92,49 @@ function parseDefaultAlbums(raw?: string): AlbumSummary[] {
     .map((name) => ({ name, display_name: name, visibility: 'public' as const }));
 }
 
+let lastBgPineconeSyncAt = 0;
+const BG_PINECONE_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+
+async function syncMissingPineconeAlbumsToD1(
+  env: Env,
+  accessMap: Map<string, AlbumAccessMeta>
+): Promise<void> {
+  if (!env.ADMIN_DB) return;
+  try {
+    const pcStats = await fetchPineconeStats(env, 8000);
+    if (!pcStats.ok) return;
+    for (const [nsName, faceCount] of Object.entries(pcStats.namespaces)) {
+      if (faceCount <= 0) continue;
+      const existing = accessMap.get(nsName);
+      if (!existing) {
+        const photoCount = (await countPineconeNamespacePhotos(env, nsName)) ?? 0;
+        await env.ADMIN_DB.prepare(
+          `INSERT OR IGNORE INTO albums
+            (album_name, drive_folder_id, drive_url, status, total_photos, indexed_photos, indexed_faces, created_by, completed_at)
+           VALUES (?, '', '', 'done', ?, ?, ?, 'system-sync', datetime('now'))`
+        )
+          .bind(nsName, photoCount, photoCount, faceCount)
+          .run();
+      } else if (
+        existing.total_photos === 0 &&
+        existing.indexed_photos === 0 &&
+        existing.indexed_faces === 0
+      ) {
+        const photoCount = (await countPineconeNamespacePhotos(env, nsName)) ?? 0;
+        await env.ADMIN_DB.prepare(
+          `UPDATE albums
+           SET total_photos = ?, indexed_photos = ?, indexed_faces = ?, updated_at = datetime('now')
+           WHERE id = ? AND total_photos = 0 AND indexed_photos = 0`
+        )
+          .bind(photoCount, photoCount, faceCount, existing.id)
+          .run();
+      }
+    }
+  } catch {
+    // Đồng bộ nền không ảnh hưởng request chính
+  }
+}
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -132,6 +175,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         count: meta.indexed_faces > 0 ? meta.indexed_faces : undefined,
       };
     });
+
+    // Đồng bộ nền các giải legacy/mới từ Pinecone về D1 tối đa 1 lần/10 phút (không làm chậm response)
+    const now = Date.now();
+    if (env.ADMIN_DB && now - lastBgPineconeSyncAt > BG_PINECONE_SYNC_INTERVAL_MS) {
+      lastBgPineconeSyncAt = now;
+      context.waitUntil(syncMissingPineconeAlbumsToD1(env, accessMap));
+    }
   } else {
     // Fallback chỉ khi D1 chưa có dữ liệu (cài đặt mới hoặc chưa gắn ADMIN_DB)
     const pcStats = await fetchPineconeStats(env);
