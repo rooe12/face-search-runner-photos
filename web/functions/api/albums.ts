@@ -99,11 +99,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const requestedKey = (url.searchParams.get('key') || '').trim();
 
   const fallbackAlbums = parseDefaultAlbums(env.DEFAULT_ALBUMS);
-  const [settings, accessMap, sessionUser, pcStats] = await Promise.all([
+  const [settings, accessMap, sessionUser] = await Promise.all([
     getAppSettings(env.ADMIN_DB),
     getAlbumAccessMap(env.ADMIN_DB),
     getAuthenticatedUser(request, env).catch(() => null),
-    fetchPineconeStats(env),
   ]);
 
   const viewer = sessionUser
@@ -114,37 +113,59 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       }
     : null;
 
-  const namespaceCounts = new Map<string, number>(Object.entries(pcStats.namespaces));
-  const source = namespaceCounts.size > 0 ? 'pinecone_namespaces' : 'fallback';
+  // Đọc trực tiếp danh sách giải đã có ảnh từ Cloudflare D1 (~50ms, bỏ qua hop Pinecone Mỹ ~1.5s)
+  const d1ReadyAlbums = Array.from(accessMap.values()).filter(
+    (meta) => meta.total_photos > 0 || meta.indexed_photos > 0 || meta.indexed_faces > 0
+  );
 
-  // Lọc danh sách giải được phép hiển thị cho người dùng hiện tại
-  const rawList: Array<{ name: string; count?: number }> =
-    namespaceCounts.size > 0
-      ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
-      : fallbackAlbums;
+  const namespaceCounts = new Map<string, number>();
+  let source = 'd1';
+  let rawList: Array<{ name: string; count?: number }> = [];
 
-  // Tự động đồng bộ 1 lần số ảnh duy nhất cho giải legacy chưa có total_photos trên D1
-  if (env.ADMIN_DB && namespaceCounts.size > 0) {
-    for (const item of rawList) {
-      const meta = accessMap.get(item.name);
-      if (meta && meta.total_photos === 0 && meta.indexed_photos === 0 && (item.count ?? 0) > 0) {
-        const counted = await countPineconeNamespacePhotos(env, item.name);
-        if (counted && counted > 0) {
-          meta.total_photos = counted;
-          meta.indexed_photos = counted;
-          try {
-            await env.ADMIN_DB.prepare(
-              `UPDATE albums
-               SET total_photos = ?, indexed_photos = ?, updated_at = datetime('now')
-               WHERE id = ? AND total_photos = 0 AND indexed_photos = 0`
-            )
-              .bind(counted, counted, meta.id)
-              .run();
-          } catch {
-            // Không chặn API nếu ghi D1 lỗi tạm thời
+  if (d1ReadyAlbums.length > 0) {
+    rawList = d1ReadyAlbums.map((meta) => {
+      if (meta.indexed_faces > 0) {
+        namespaceCounts.set(meta.album_name, meta.indexed_faces);
+      }
+      return {
+        name: meta.album_name,
+        count: meta.indexed_faces > 0 ? meta.indexed_faces : undefined,
+      };
+    });
+  } else {
+    // Fallback chỉ khi D1 chưa có dữ liệu (cài đặt mới hoặc chưa gắn ADMIN_DB)
+    const pcStats = await fetchPineconeStats(env);
+    for (const [ns, cnt] of Object.entries(pcStats.namespaces)) {
+      namespaceCounts.set(ns, cnt);
+    }
+    source = namespaceCounts.size > 0 ? 'pinecone_namespaces' : 'fallback';
+    rawList =
+      namespaceCounts.size > 0
+        ? Array.from(namespaceCounts.entries()).map(([name, count]) => ({ name, count }))
+        : fallbackAlbums;
+
+    if (env.ADMIN_DB && namespaceCounts.size > 0) {
+      for (const item of rawList) {
+        const meta = accessMap.get(item.name);
+        if (meta && meta.total_photos === 0 && meta.indexed_photos === 0 && (item.count ?? 0) > 0) {
+          const counted = await countPineconeNamespacePhotos(env, item.name);
+          if (counted && counted > 0) {
+            meta.total_photos = counted;
+            meta.indexed_photos = counted;
+            try {
+              await env.ADMIN_DB.prepare(
+                `UPDATE albums
+                 SET total_photos = ?, indexed_photos = ?, updated_at = datetime('now')
+                 WHERE id = ? AND total_photos = 0 AND indexed_photos = 0`
+              )
+                .bind(counted, counted, meta.id)
+                .run();
+            } catch {
+              // Không chặn API nếu ghi D1 lỗi tạm thời
+            }
           }
+          break;
         }
-        break; // Tối đa 1 giải/request để giữ an toàn hạn mức subrequest của Worker
       }
     }
   }
@@ -319,6 +340,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
   }
 
+  const isPublicCacheable = !sessionUser && !requestedAlbum;
   return jsonResponse(
     {
       albums: visibleAlbums,
@@ -330,6 +352,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       source,
     },
     200,
-    { 'Cache-Control': 'no-store' }
+    {
+      'Cache-Control': isPublicCacheable
+        ? 'public, max-age=15, s-maxage=30, stale-while-revalidate=120'
+        : 'private, no-store',
+    }
   );
 };

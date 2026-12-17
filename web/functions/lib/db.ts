@@ -1,7 +1,21 @@
+const CURRENT_SCHEMA_VERSION = '2026-12-17-v1';
 let schemaInitialized = false;
 
 export async function ensureAdminSchema(db: D1Database): Promise<void> {
   if (schemaInitialized) return;
+
+  // Fast-path: chỉ 1 query (~20ms) thay vì 20+ câu ALTER TABLE tuần tự trên mỗi cold isolate
+  try {
+    const ver = await db
+      .prepare("SELECT value FROM app_settings WHERE key = 'schema_version'")
+      .first<{ value: string }>();
+    if (ver?.value === CURRENT_SCHEMA_VERSION) {
+      schemaInitialized = true;
+      return;
+    }
+  } catch {
+    // Bảng app_settings chưa tồn tại -> chạy khởi tạo đầy đủ bên dưới
+  }
 
   await db.batch([
     db.prepare(`
@@ -202,6 +216,22 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
       .run();
   } catch {
     // Bỏ qua nếu không có bản ghi cần backfill
+  }
+
+  try {
+    await db
+      .prepare(
+        `INSERT INTO app_settings (key, value, updated_by, updated_at)
+         VALUES ('schema_version', ?, 'system', datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_by = 'system',
+           updated_at = datetime('now')`
+      )
+      .bind(CURRENT_SCHEMA_VERSION)
+      .run();
+  } catch {
+    // Không chặn luồng chính nếu ghi version thất bại tạm thời
   }
 
   schemaInitialized = true;
@@ -458,6 +488,7 @@ export interface AlbumAccessMeta {
   updated_at: string;
   total_photos: number;
   indexed_photos: number;
+  indexed_faces: number;
   visibility: AlbumVisibility;
   access_token: string;
   access_passcode: string;
@@ -782,7 +813,7 @@ export async function getAlbumAccessMap(
       db
         .prepare(
           `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
-                  total_photos, indexed_photos,
+                  total_photos, indexed_photos, indexed_faces,
                   CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
                   watermark_enabled,
                   CASE WHEN watermark_image LIKE 'data:%' THEN '__inline__' ELSE watermark_image END AS watermark_ref,
@@ -800,6 +831,7 @@ export async function getAlbumAccessMap(
           updated_at: string;
           total_photos: number;
           indexed_photos: number;
+          indexed_faces: number;
           cover_ref: string;
           watermark_enabled: number;
           watermark_ref: string;
@@ -853,6 +885,7 @@ export async function getAlbumAccessMap(
         updated_at: (row.updated_at || '').trim(),
         total_photos: row.total_photos || 0,
         indexed_photos: row.indexed_photos || 0,
+        indexed_faces: row.indexed_faces || 0,
         visibility: normalizeVisibility(row.visibility),
         access_token: row.access_token || '',
         access_passcode: row.access_passcode || '',

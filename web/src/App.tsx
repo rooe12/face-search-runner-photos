@@ -53,8 +53,40 @@ import { prepareSelfieForUpload } from './utils/image';
 const DEFAULT_THRESHOLD = 0.45;
 const MAX_SEARCH_LIMIT = 500;
 const PAGE_SIZE = 40;
+const ALBUMS_CACHE_KEY = 'runrooe_albums_cache_v1';
+const ALBUMS_CACHE_TTL_MS = 5 * 60 * 1000;
 type MobileTab = 'search' | 'albums' | 'guide';
 type SortMode = 'score' | 'time_asc' | 'time_desc';
+
+interface CachedAlbumsPayload {
+  savedAt: number;
+  albums: AlbumSummary[];
+  allowAll: boolean;
+  allowBib: boolean;
+}
+
+function readAlbumsCache(): CachedAlbumsPayload | null {
+  try {
+    const raw = localStorage.getItem(ALBUMS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedAlbumsPayload;
+    if (!parsed || !Array.isArray(parsed.albums) || typeof parsed.savedAt !== 'number') {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > ALBUMS_CACHE_TTL_MS) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeAlbumsCache(payload: CachedAlbumsPayload): void {
+  try {
+    localStorage.setItem(ALBUMS_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage (chế độ ẩn danh)
+  }
+}
 
 function getThresholdLabel(val: number): string {
   if (val <= 0.36) return 'Mở rộng (nhiều ảnh hơn)';
@@ -65,12 +97,27 @@ function getThresholdLabel(val: number): string {
 
 export default function App() {
   const toast = useToast();
-  const [albums, setAlbums] = useState<AlbumSummary[]>([]);
-  const [allowAllAlbums, setAllowAllAlbums] = useState<boolean>(false);
-  const [enableBibSearch, setEnableBibSearch] = useState<boolean>(false);
+  const initialCache = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if ((params.get('album') || '').trim()) return null;
+    return readAlbumsCache();
+  }, []);
+
+  const [albums, setAlbums] = useState<AlbumSummary[]>(() => initialCache?.albums ?? []);
+  const [allowAllAlbums, setAllowAllAlbums] = useState<boolean>(
+    () => initialCache?.allowAll ?? false
+  );
+  const [enableBibSearch, setEnableBibSearch] = useState<boolean>(
+    () => initialCache?.allowBib ?? false
+  );
   const [bibNumber, setBibNumber] = useState<string>('');
-  const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
-  const [selectedAlbum, setSelectedAlbum] = useState<string>('');
+  const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(() => Boolean(initialCache));
+  const [selectedAlbum, setSelectedAlbum] = useState<string>(() => {
+    if (!initialCache) return '';
+    if (initialCache.allowAll) return 'all';
+    return initialCache.albums[0]?.name || '';
+  });
   const [viewer, setViewer] = useState<ViewerInfo | null>(null);
   const [unlockedAlbum, setUnlockedAlbum] = useState<AlbumSummary | null>(null);
   const [accessKey, setAccessKey] = useState<string>('');
@@ -81,7 +128,9 @@ export default function App() {
   const [threshold, setThreshold] = useState<number>(DEFAULT_THRESHOLD);
   const [sortMode, setSortMode] = useState<SortMode>('score');
   const [mobileTab, setMobileTab] = useState<MobileTab>('search');
-  const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
+  const [mobileAlbumPickerOpen, setMobileAlbumPickerOpen] = useState<boolean>(false);
+  const [mobilePrecisionOpen, setMobilePrecisionOpen] = useState<boolean>(false);
+  const [albumSearchQuery, setAlbumSearchQuery] = useState<string>('');
 
   const [selfie, setSelfie] = useState<PreparedSelfie | null>(null);
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -123,7 +172,7 @@ export default function App() {
     // Làm nóng AI Modal.com âm thầm ngay khi VĐV mở trang (giảm độ trễ cold start)
     fetch('/api/warmup', { method: 'GET' }).catch(() => {});
 
-    fetch(endpoint, { cache: 'no-store', credentials: 'include' })
+    fetch(endpoint, { credentials: 'include' })
       .then((res) => (res.ok ? (res.json() as Promise<AlbumsResponse>) : null))
       .then((data) => {
         if (!active || !data) return;
@@ -144,6 +193,15 @@ export default function App() {
             ? [unlocked, ...baseList]
             : baseList;
         setAlbums(mergedList);
+
+        if (!urlAlbum && !data.viewer && baseList.length > 0) {
+          writeAlbumsCache({
+            savedAt: Date.now(),
+            albums: baseList,
+            allowAll,
+            allowBib,
+          });
+        }
 
         setSelectedAlbum((prev) => {
           if (unlocked) {
@@ -1029,10 +1087,10 @@ export default function App() {
             </div>
           </div>
 
-          {/* Danh sách nhanh giải chạy trên Desktop */}
+          {/* Danh sách nhanh giải chạy (cả Mobile & Desktop) */}
           {albums.length > 0 && (
-            <div className="hidden rounded-2xl border border-[#E8E6DF] bg-white p-5 lg:block">
-              <div className="mb-3 flex items-center justify-between">
+            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#111418]">
                   <Trophy className="h-4 w-4 text-[#E94E24]" />
                   <span>Các giải chạy đã sẵn sàng ({albums.length})</span>
@@ -1105,6 +1163,16 @@ export default function App() {
     </div>
   );
 
+  const selectedAlbumMeta =
+    selectedAlbum && selectedAlbum !== 'all' ? albumMetaByName.get(selectedAlbum) : undefined;
+  const filteredSidebarAlbums = useMemo(() => {
+    const q = albumSearchQuery.trim().toLowerCase();
+    if (!q) return albums;
+    return albums.filter((a) =>
+      `${a.display_name || ''} ${a.name} ${a.event_date || ''}`.toLowerCase().includes(q)
+    );
+  }, [albums, albumSearchQuery]);
+
   return (
     <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">
       {/* ================= DESKTOP SHELL (Fixed Left Sidebar + Right Gallery) ================= */}
@@ -1137,84 +1205,125 @@ export default function App() {
 
             {/* Chọn giải chạy trên Desktop Sidebar */}
             <div className="space-y-2">
-              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
-                <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
-                <span>Giải chạy / Album</span>
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
+                  <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                  <span>Giải chạy / Album</span>
+                </p>
+                {albums.length > 0 && (
+                  <span className="text-[11px] font-semibold tabular-nums text-[#5A6270]">
+                    {albums.length} giải
+                  </span>
+                )}
+              </div>
+
+              {albums.length >= 6 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                  <input
+                    type="text"
+                    value={albumSearchQuery}
+                    onChange={(e) => setAlbumSearchQuery(e.target.value)}
+                    placeholder="Tìm nhanh tên giải..."
+                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] py-1.5 pr-3 pl-8 text-xs text-[#111418] focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
-                {allowAllAlbums && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAlbum('all')}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
-                      selectedAlbum === 'all'
-                        ? 'bg-[#111418] text-white'
-                        : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
-                    }`}
-                  >
-                    <span>Tất cả giải chạy</span>
-                    {totalPhotos > 0 && (
-                      <span
-                        className={`tabular-nums text-[11px] ${
-                          selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                {!albumsLoaded && albums.length === 0 ? (
+                  <>
+                    {[0, 1, 2].map((i) => (
+                      <div
+                        key={i}
+                        className="flex items-center gap-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5"
+                      >
+                        <div className="skeleton-shimmer h-9 w-12 shrink-0 rounded-lg" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="skeleton-shimmer h-3 w-3/4 rounded" />
+                          <div className="skeleton-shimmer h-2.5 w-1/3 rounded" />
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {allowAllAlbums && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAlbum('all')}
+                        className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                          selectedAlbum === 'all'
+                            ? 'bg-[#111418] text-white'
+                            : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
                         }`}
                       >
-                        {totalPhotos.toLocaleString('vi-VN')} ảnh
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                {albums.map((alb) => {
-                  const isActive = selectedAlbum === alb.name;
-                  return (
-                    <button
-                      key={alb.name}
-                      type="button"
-                      onClick={() => handleSelectAlbum(alb.name)}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
-                        isActive
-                          ? 'bg-[#FFF1EC] font-bold text-[#CC3D16] ring-1 ring-[#E94E24]/40'
-                          : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        {alb.cover_image_url && (
-                          <img
-                            src={alb.cover_image_url}
-                            alt={alb.display_name || alb.name}
-                            referrerPolicy="no-referrer"
-                            loading="lazy"
-                            className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
-                          />
-                        )}
-                        <span className="min-w-0">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
-                            {alb.visibility === 'private' && (
-                              <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
-                            )}
-                            {alb.visibility === 'unlisted' && (
-                              <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
-                            )}
-                            <span className="truncate">{alb.display_name || alb.name}</span>
+                        <span>Tất cả giải chạy</span>
+                        {totalPhotos > 0 && (
+                          <span
+                            className={`tabular-nums text-[11px] ${
+                              selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                            }`}
+                          >
+                            {totalPhotos.toLocaleString('vi-VN')} ảnh
                           </span>
-                          {alb.event_date && (
-                            <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
-                              {alb.event_date}
+                        )}
+                      </button>
+                    )}
+
+                    {filteredSidebarAlbums.map((alb) => {
+                      const isActive = selectedAlbum === alb.name;
+                      return (
+                        <button
+                          key={alb.name}
+                          type="button"
+                          onClick={() => handleSelectAlbum(alb.name)}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
+                            isActive
+                              ? 'bg-[#FFF1EC] font-bold text-[#CC3D16] ring-1 ring-[#E94E24]/40'
+                              : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            {alb.cover_image_url && (
+                              <img
+                                src={alb.cover_image_url}
+                                alt={alb.display_name || alb.name}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                              />
+                            )}
+                            <span className="min-w-0">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                {alb.is_pinned && (
+                                  <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                                )}
+                                {alb.visibility === 'private' && (
+                                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                                )}
+                                {alb.visibility === 'unlisted' && (
+                                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                                )}
+                                <span className="truncate">{alb.display_name || alb.name}</span>
+                              </span>
+                              {alb.event_date && (
+                                <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                                  {alb.event_date}
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                          {formatAlbumCount(alb, true) && (
+                            <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
+                              {formatAlbumCount(alb, true)}
                             </span>
                           )}
-                        </span>
-                      </span>
-                      {formatAlbumCount(alb, true) && (
-                        <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
-                          {formatAlbumCount(alb, true)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
               </div>
             </div>
 
@@ -1239,16 +1348,20 @@ export default function App() {
       {/* ================= MOBILE SHELL (Top Bar + Card Content + 3-Tab Bottom Nav) ================= */}
       <div className="flex min-h-dvh flex-col lg:hidden">
         <header className="sticky top-0 z-30 border-b border-[#E8E6DF] bg-[#F8F7F4]/92 backdrop-blur-md">
-          <div className="flex h-14 items-center justify-between px-4">
+          <div className="flex h-14 items-center justify-between gap-2 px-4">
             <a href="/" className="focus:outline-none">
               <BrandLogo size="sm" subtitle="Tìm ảnh chạy bộ" />
             </a>
             <button
               type="button"
               onClick={() => setMobileTab('albums')}
-              className="max-w-[165px] cursor-pointer truncate rounded-full border border-[#E8E6DF] bg-white px-3 py-1 text-[11px] font-bold text-[#111418]"
+              className="inline-flex max-w-[180px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E8E6DF] bg-white px-3 py-1.5 text-[11px] font-bold text-[#111418] shadow-[0_1px_2px_rgba(17,20,24,0.03)]"
             >
-              {selectedAlbumLabel}
+              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <span className="truncate">
+                {albumsLoaded || albums.length > 0 ? selectedAlbumLabel : 'Đang tải...'}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
             </button>
           </div>
         </header>
@@ -1256,6 +1369,177 @@ export default function App() {
         <main className="flex-1 px-4 pt-4 pb-24">
           {mobileTab === 'search' && (
             <div className="space-y-3.5">
+              {/* Bước 1 trên Mobile: Chọn Giải chạy / Album rõ ràng ngay đầu trang */}
+              <div className="overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
+                <div className="flex items-center justify-between border-b border-[#F1EFE9] bg-[#FAF9F6] px-3.5 py-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
+                    <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                    <span>Giải chạy / Album</span>
+                  </span>
+                  {albums.length > 0 && (
+                    <span className="text-[11px] font-semibold tabular-nums text-[#5A6270]">
+                      {albums.length} giải
+                    </span>
+                  )}
+                </div>
+
+                {!albumsLoaded && albums.length === 0 ? (
+                  <div className="flex items-center gap-3 p-3.5">
+                    <div className="skeleton-shimmer h-11 w-14 shrink-0 rounded-xl" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="skeleton-shimmer h-3.5 w-2/3 rounded" />
+                      <div className="skeleton-shimmer h-2.5 w-1/3 rounded" />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setMobileAlbumPickerOpen((o) => !o)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 p-3.5 text-left transition hover:bg-[#FAF9F6]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {selectedAlbumMeta?.cover_image_url ? (
+                          <img
+                            src={selectedAlbumMeta.cover_image_url}
+                            alt={selectedAlbumLabel}
+                            referrerPolicy="no-referrer"
+                            className="h-11 w-14 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+                            <Trophy className="h-5 w-5" />
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-extrabold text-[#111418]">
+                            {selectedAlbumLabel}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#5A6270]">
+                            {selectedAlbum === 'all'
+                              ? `${albums.length} giải${totalPhotos > 0 ? ` • ${totalPhotos.toLocaleString('vi-VN')} ảnh` : ''}`
+                              : selectedAlbumMeta
+                                ? [
+                                    selectedAlbumMeta.event_date,
+                                    formatAlbumCount(selectedAlbumMeta),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ') || 'Đã sẵn sàng tìm ảnh'
+                                : 'Chạm để chọn giải chạy'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#E94E24]/30 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16]">
+                        <span>Đổi giải</span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${
+                            mobileAlbumPickerOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    {mobileAlbumPickerOpen && (
+                      <div className="space-y-1.5 border-t border-[#E8E6DF] bg-[#FAF9F6] p-3">
+                        {albums.length >= 6 && (
+                          <div className="relative mb-2">
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                            <input
+                              type="text"
+                              value={albumSearchQuery}
+                              onChange={(e) => setAlbumSearchQuery(e.target.value)}
+                              placeholder="Tìm nhanh tên giải..."
+                              className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-8 text-xs text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        {allowAllAlbums && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSelectAlbum('all');
+                              setMobileAlbumPickerOpen(false);
+                            }}
+                            className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                              selectedAlbum === 'all'
+                                ? 'bg-[#111418] text-white'
+                                : 'border border-[#E8E6DF] bg-white text-[#111418]'
+                            }`}
+                          >
+                            <span>Tất cả giải chạy</span>
+                            {totalPhotos > 0 && (
+                              <span
+                                className={`tabular-nums text-[11px] ${
+                                  selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                                }`}
+                              >
+                                {totalPhotos.toLocaleString('vi-VN')} ảnh
+                              </span>
+                            )}
+                          </button>
+                        )}
+
+                        <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                          {filteredSidebarAlbums.map((alb) => {
+                            const isActive = selectedAlbum === alb.name;
+                            const countText = formatAlbumCount(alb, true);
+                            return (
+                              <button
+                                key={alb.name}
+                                type="button"
+                                onClick={() => {
+                                  handleSelectAlbum(alb.name);
+                                  setMobileAlbumPickerOpen(false);
+                                }}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                                  isActive
+                                    ? 'border-[#E94E24] bg-[#FFF1EC] font-bold text-[#CC3D16]'
+                                    : 'border-[#E8E6DF] bg-white font-semibold text-[#111418]'
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  {alb.cover_image_url && (
+                                    <img
+                                      src={alb.cover_image_url}
+                                      alt={alb.display_name || alb.name}
+                                      referrerPolicy="no-referrer"
+                                      loading="lazy"
+                                      className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                                    />
+                                  )}
+                                  <span className="min-w-0">
+                                    <span className="flex items-center gap-1 truncate">
+                                      {alb.is_pinned && (
+                                        <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                                      )}
+                                      <span className="truncate">
+                                        {alb.display_name || alb.name}
+                                      </span>
+                                    </span>
+                                    {alb.event_date && (
+                                      <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                                        {alb.event_date}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                                {countText && (
+                                  <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
+                                    {countText}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
               <SelfieUploader
                 selfie={selfie}
                 isSearching={isSearching}
@@ -1268,51 +1552,32 @@ export default function App() {
 
               {renderBibSearchBox()}
 
-              {/* Thanh mở nhanh Bộ lọc trên Mobile */}
+              {/* Tùy chỉnh Độ chính xác nhận diện (tách riêng, rõ ràng, không còn ghi "Bộ lọc") */}
               <div className="rounded-2xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
                 <button
                   type="button"
-                  onClick={() => setMobileFilterOpen((o) => !o)}
+                  onClick={() => setMobilePrecisionOpen((o) => !o)}
                   className="flex w-full cursor-pointer items-center justify-between text-xs font-bold text-[#111418]"
                 >
                   <span className="flex items-center gap-2">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-[#E94E24]" />
-                    <span>Bộ lọc: {selectedAlbumLabel}</span>
+                    <span>Độ chính xác nhận diện</span>
                     <span className="rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[11px] tabular-nums text-[#CC3D16]">
                       {threshold.toFixed(2)}
                     </span>
                   </span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-[#5A6270] transition-transform ${
-                      mobileFilterOpen ? 'rotate-180' : ''
-                    }`}
-                  />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5A6270]">
+                    <span>Tùy chỉnh</span>
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform ${
+                        mobilePrecisionOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
                 </button>
 
-                {mobileFilterOpen && (
-                  <div className="mt-3 space-y-3.5 border-t border-[#E8E6DF] pt-3">
-                    <div>
-                      <label className="mb-1.5 block text-[11px] font-bold uppercase text-[#5A6270]">
-                        Giải chạy / Album
-                      </label>
-                      <select
-                        value={selectedAlbum}
-                        onChange={(e) => handleSelectAlbum(e.target.value)}
-                        className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#111418]"
-                      >
-                        {allowAllAlbums && <option value="all">Tất cả giải chạy</option>}
-                        {albums.map((a) => {
-                          const labelCount = formatAlbumCount(a, true);
-                          return (
-                            <option key={a.name} value={a.name}>
-                              {a.is_pinned ? '📌 ' : ''}
-                              {a.display_name || a.name}
-                              {labelCount ? ` (${labelCount})` : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
+                {mobilePrecisionOpen && (
+                  <div className="mt-3 border-t border-[#E8E6DF] pt-3">
                     {renderThresholdControl()}
                   </div>
                 )}
