@@ -120,6 +120,7 @@ export function AdminPage() {
   const [userQuery, setUserQuery] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<AdminRole>('photographer');
   const [newTier, setNewTier] = useState<PhotographerTier>('free');
@@ -814,6 +815,7 @@ export function AdminPage() {
         body: JSON.stringify({
           username: newUsername,
           display_name: newDisplayName || newUsername,
+          email: newEmail,
           password: newPassword,
           role: newRole,
           tier: newRole === 'super_admin' ? 'event' : newTier,
@@ -822,6 +824,7 @@ export function AdminPage() {
       });
       setNewUsername('');
       setNewDisplayName('');
+      setNewEmail('');
       setNewPassword('');
       setNewRole('photographer');
       setNewTier('free');
@@ -832,6 +835,31 @@ export function AdminPage() {
       toast.error(err instanceof Error ? err.message : 'Không tạo được tài khoản.');
     } finally {
       setUserSubmitting(false);
+    }
+  };
+
+  const handleEditUserEmail = async (target: AdminUser) => {
+    const nextEmail = window.prompt(
+      `Nhập email đăng nhập / khôi phục cho "@${target.username}" (để trống nếu muốn gỡ email):`,
+      target.email || ''
+    );
+    if (nextEmail === null) return;
+    try {
+      await apiFetch(`/api/admin/users/${target.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ email: nextEmail.trim() }),
+      });
+      toast.success(
+        nextEmail.trim()
+          ? `Đã cập nhật email cho @${target.username}: ${nextEmail.trim()}.`
+          : `Đã gỡ email khỏi @${target.username}.`
+      );
+      if (target.id === user?.id) {
+        setUser((prev) => (prev ? { ...prev, email: nextEmail.trim().toLowerCase() } : prev));
+      }
+      await loadUsers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không cập nhật được email.');
     }
   };
 
@@ -986,7 +1014,9 @@ export function AdminPage() {
     if (!q) return users;
     return users.filter(
       (u) =>
-        u.username.toLowerCase().includes(q) || u.display_name.toLowerCase().includes(q)
+        u.username.toLowerCase().includes(q) ||
+        u.display_name.toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q)
     );
   }, [users, userQuery]);
 
@@ -1042,7 +1072,7 @@ export function AdminPage() {
           { key: 'audit' as AdminTab, label: 'Nhật ký', short: 'Nhật ký', icon: History },
         ]
       : []),
-    { key: 'password', label: 'Mật khẩu', short: 'Mật khẩu', icon: KeyRound },
+    { key: 'password', label: 'Bảo mật & Email', short: 'Bảo mật', icon: KeyRound },
   ];
 
   // Danh sách các nguồn Drive con khi mở rộng 1 giải chạy (dùng chung Desktop + Mobile)
@@ -2440,6 +2470,7 @@ export function AdminPage() {
           filteredUsers={filteredUsers}
           newUsername={newUsername}
           newDisplayName={newDisplayName}
+          newEmail={newEmail}
           newPassword={newPassword}
           newRole={newRole}
           newTier={newTier}
@@ -2448,12 +2479,14 @@ export function AdminPage() {
           userQuery={userQuery}
           onNewUsernameChange={setNewUsername}
           onNewDisplayNameChange={setNewDisplayName}
+          onNewEmailChange={setNewEmail}
           onNewPasswordChange={setNewPassword}
           onNewRoleChange={setNewRole}
           onNewTierChange={setNewTier}
           onNewExpiresAtChange={setNewExpiresAt}
           onUserQueryChange={setUserQuery}
           onCreateUser={handleCreateUser}
+          onEditEmail={handleEditUserEmail}
           onChangeTier={handleChangeUserTier}
           onChangeExpiry={handleChangeUserExpiry}
           onRegenerateApiKey={handleRegenerateApiKey}
@@ -2485,10 +2518,11 @@ export function AdminPage() {
         />
       )}
 
-      {/* ================= TAB: ĐỔI MẬT KHẨU ================= */}
+      {/* ================= TAB: BẢO MẬT & EMAIL ================= */}
       {activeTab === 'password' && (
         <AdminPasswordTab
           username={user.username}
+          currentEmail={user.email || ''}
           curPwd={curPwd}
           nextPwd={nextPwd}
           confirmPwd={confirmPwd}
@@ -2497,6 +2531,9 @@ export function AdminPage() {
           onNextPwdChange={setNextPwd}
           onConfirmPwdChange={setConfirmPwd}
           onSubmit={handleChangeOwnPassword}
+          onEmailUpdated={(nextEmail) =>
+            setUser((prev) => (prev ? { ...prev, email: nextEmail } : prev))
+          }
         />
       )}
     </div>

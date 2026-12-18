@@ -22,7 +22,10 @@ const ACTION_META: Record<string, { label: string; cls: string }> = {
   'source.delete': { label: 'Xóa nguồn Drive', cls: 'bg-red-50 text-red-700 ring-red-200' },
   'user.create': { label: 'Tạo tài khoản', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   'user.update': { label: 'Sửa tài khoản', cls: 'bg-sky-50 text-sky-700 ring-sky-200' },
+  'user.update_email': { label: 'Đổi email', cls: 'bg-sky-50 text-sky-700 ring-sky-200' },
   'user.delete': { label: 'Xóa tài khoản', cls: 'bg-red-50 text-red-700 ring-red-200' },
+  'auth.forgot_password': { label: 'Quên mật khẩu', cls: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  'auth.reset_password': { label: 'Đặt lại MK', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   'settings.update': { label: 'Đổi cài đặt', cls: 'bg-slate-100 text-slate-700 ring-slate-200' },
 };
 

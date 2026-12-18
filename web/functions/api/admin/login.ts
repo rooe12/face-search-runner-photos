@@ -25,22 +25,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   await ensureAdminSchema(env.ADMIN_DB);
 
-  const parsed = await parseJsonBody<{ username?: string; password?: string }>(
-    request,
-    'Dữ liệu đăng nhập không hợp lệ.'
-  );
+  const parsed = await parseJsonBody<{
+    username?: string;
+    identifier?: string;
+    password?: string;
+  }>(request, 'Dữ liệu đăng nhập không hợp lệ.');
   if ('error' in parsed) return parsed.error;
 
-  const username = (parsed.data.username || '').trim().toLowerCase();
+  const identifier = (parsed.data.identifier || parsed.data.username || '').trim().toLowerCase();
   const password = parsed.data.password || '';
 
-  if (!username || !password) {
-    return errorResponse('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.', 400);
+  if (!identifier || !password) {
+    return errorResponse('Vui lòng nhập đầy đủ email / tên đăng nhập và mật khẩu.', 400);
   }
 
   const userRl = await checkRateLimit(
     env.ADMIN_DB,
-    `login_user:${clientIp}:${username.slice(0, 32)}`,
+    `login_user:${clientIp}:${identifier.slice(0, 48)}`,
     5,
     900
   );
@@ -54,13 +55,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const row = await env.ADMIN_DB.prepare(
-    'SELECT id, username, display_name, password_hash, role, is_active FROM users WHERE username = ?'
+    `SELECT id, username, display_name, email, password_hash, role, tier, api_key, expires_at, is_active
+     FROM users
+     WHERE LOWER(username) = ? OR (TRIM(email) != '' AND LOWER(email) = ?)
+     LIMIT 1`
   )
-    .bind(username)
+    .bind(identifier, identifier)
     .first<AdminUserRow>();
 
   if (!row || !(await verifyPassword(password, row.password_hash))) {
-    return errorResponse('Sai tên đăng nhập hoặc mật khẩu.', 401, 'INVALID_CREDENTIALS');
+    return errorResponse('Sai email / tên đăng nhập hoặc mật khẩu.', 401, 'INVALID_CREDENTIALS');
   }
 
   if (row.is_active !== 1) {
@@ -75,7 +79,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     id: row.id,
     username: row.username,
     display_name: row.display_name,
+    email: (row.email || '').trim().toLowerCase(),
     role: row.role,
+    tier: row.tier || 'free',
+    api_key: row.api_key || '',
+    expires_at: row.expires_at || '',
   };
   const token = await createSessionToken(user, env, request);
 

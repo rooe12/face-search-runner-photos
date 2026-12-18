@@ -6,6 +6,7 @@ export interface AdminUser {
   id: number;
   username: string;
   display_name: string;
+  email?: string;
   role: AdminRole;
   tier?: PhotographerTier;
   api_key?: string;

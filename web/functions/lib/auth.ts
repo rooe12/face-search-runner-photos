@@ -7,6 +7,7 @@ export interface AdminUserRow {
   id: number;
   username: string;
   display_name: string;
+  email?: string;
   password_hash: string;
   role: AdminRole;
   tier?: PhotographerTier;
@@ -21,6 +22,7 @@ export interface SessionUser {
   id: number;
   username: string;
   display_name: string;
+  email: string;
   role: AdminRole;
   tier: PhotographerTier;
   api_key: string;
@@ -234,6 +236,16 @@ export function buildLogoutCookieHeader(request: Request): string {
   return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
 }
 
+export async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
 export async function getAuthenticatedUser(
   request: Request,
   env: Env
@@ -247,13 +259,13 @@ export async function getAuthenticatedUser(
 
   await ensureAdminSchema(env.ADMIN_DB);
   const row = await env.ADMIN_DB.prepare(
-    'SELECT id, username, display_name, role, tier, api_key, expires_at, is_active FROM users WHERE id = ?'
+    'SELECT id, username, display_name, email, role, tier, api_key, expires_at, is_active FROM users WHERE id = ?'
   )
     .bind(claims.uid)
     .first<
       Pick<
         AdminUserRow,
-        'id' | 'username' | 'display_name' | 'role' | 'tier' | 'api_key' | 'expires_at' | 'is_active'
+        'id' | 'username' | 'display_name' | 'email' | 'role' | 'tier' | 'api_key' | 'expires_at' | 'is_active'
       >
     >();
 
@@ -263,6 +275,7 @@ export async function getAuthenticatedUser(
     id: row.id,
     username: row.username,
     display_name: row.display_name,
+    email: (row.email || '').trim().toLowerCase(),
     role: row.role,
     tier: normalizeTier(row.tier),
     api_key: (row.api_key || '').trim(),

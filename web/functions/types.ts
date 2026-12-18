@@ -16,6 +16,10 @@ export interface Env {
   MODAL_INDEX_WEBHOOK_URL?: string;
   INDEX_WEBHOOK_SECRET?: string;
   GOOGLE_DRIVE_API_KEY?: string;
+
+  // Email khôi phục mật khẩu (Resend HTTP API miễn phí 0đ)
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 export interface FaceMetadata {

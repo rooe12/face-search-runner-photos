@@ -3,6 +3,7 @@ import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '..
 import {
   PhotographerTier,
   generatePhotographerApiKey,
+  normalizeEmail,
   normalizeEventDate,
   normalizeTier,
   recordAuditLog,
@@ -19,6 +20,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   const parsed = await parseJsonBody<{
     display_name?: string;
+    email?: string;
     role?: AdminRole;
     tier?: PhotographerTier;
     expires_at?: string;
@@ -44,6 +46,30 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     updates.push('display_name = ?');
     binds.push(body.display_name.trim().slice(0, 80));
     notes.push(`Đổi tên hiển thị`);
+  }
+  if (body.email !== undefined) {
+    const emailCheck = normalizeEmail(body.email);
+    if (!emailCheck.ok) {
+      return errorResponse(emailCheck.error, 400, 'INVALID_EMAIL');
+    }
+    const nextEmail = emailCheck.value;
+    if (nextEmail) {
+      const dupEmail = await env.ADMIN_DB!.prepare(
+        "SELECT id FROM users WHERE id != ? AND TRIM(email) != '' AND LOWER(email) = ? LIMIT 1"
+      )
+        .bind(targetId, nextEmail)
+        .first();
+      if (dupEmail) {
+        return errorResponse(
+          `Email "${nextEmail}" đã được sử dụng cho tài khoản khác.`,
+          409,
+          'DUPLICATE_EMAIL'
+        );
+      }
+    }
+    updates.push('email = ?');
+    binds.push(nextEmail);
+    notes.push(nextEmail ? `Email: ${nextEmail}` : 'Gỡ email');
   }
   if (body.role === 'super_admin' || body.role === 'photographer') {
     updates.push('role = ?');
@@ -89,7 +115,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   binds.push(targetId);
   const updated = await env.ADMIN_DB!.prepare(
     `UPDATE users SET ${updates.join(', ')} WHERE id = ?
-     RETURNING id, username, display_name, role, tier, api_key, expires_at, is_active, created_at, last_login_at`
+     RETURNING id, username, display_name, email, role, tier, api_key, expires_at, is_active, created_at, last_login_at`
   )
     .bind(...binds)
     .first<{ id: number; username: string }>();

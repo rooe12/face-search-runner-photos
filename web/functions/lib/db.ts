@@ -1,4 +1,4 @@
-const CURRENT_SCHEMA_VERSION = '2026-12-18-tiers-v1';
+const CURRENT_SCHEMA_VERSION = '2026-12-18-email-reset-v1';
 let schemaInitialized = false;
 
 export async function ensureAdminSchema(db: D1Database): Promise<void> {
@@ -167,7 +167,20 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER,
+        created_ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )
+    `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_albums_status ON albums(status)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_album ON album_sources(album_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_album_sources_status ON album_sources(status)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_indexed_files_album ON indexed_files(album_id)`),
@@ -210,6 +223,7 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     `ALTER TABLE users ADD COLUMN api_key TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'free'`,
     `ALTER TABLE users ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of albumAlterStatements) {
     try {
@@ -217,6 +231,18 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     } catch {
       // Cột đã tồn tại
     }
+  }
+
+  try {
+    await db
+      .prepare(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique
+         ON users(LOWER(email))
+         WHERE TRIM(email) != ''`
+      )
+      .run();
+  } catch {
+    // Bỏ qua nếu index đã tồn tại hoặc lỗi tạm thời
   }
 
   // Cấp tự động api_key cho các tài khoản cũ chưa có api_key
@@ -558,6 +584,22 @@ export const TIER_POLICIES: Record<PhotographerTier, TierPolicy> = {
     autoPin: true,
   },
 };
+
+export function normalizeEmail(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: '' };
+  }
+  const trimmed = String(raw).trim().toLowerCase();
+  if (!trimmed) {
+    return { ok: true, value: '' };
+  }
+  if (trimmed.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+    return { ok: false, error: 'Địa chỉ email không hợp lệ.' };
+  }
+  return { ok: true, value: trimmed };
+}
 
 export function normalizeTier(raw: unknown): PhotographerTier {
   if (raw === 'pro' || raw === 'event' || raw === 'free') return raw;
