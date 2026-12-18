@@ -111,6 +111,7 @@ export default function App() {
   const [enableBibSearch, setEnableBibSearch] = useState<boolean>(
     () => initialCache?.allowBib ?? false
   );
+  const [maintenanceMode, setMaintenanceMode] = useState<boolean>(false);
   const [bibNumber, setBibNumber] = useState<string>('');
   const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(() => Boolean(initialCache));
   const [selectedAlbum, setSelectedAlbum] = useState<string>(() => {
@@ -187,6 +188,7 @@ export default function App() {
         setLinkErrorCode(data.link_error_code ?? null);
         setAllowAllAlbums(allowAll);
         setEnableBibSearch(allowBib);
+        setMaintenanceMode(Boolean(data.settings?.maintenance_mode));
 
         const mergedList =
           unlocked && !baseList.some((a) => a.name === unlocked.name)
@@ -493,7 +495,7 @@ export default function App() {
     (item?: SearchResultItem) => {
       if (donatePromptShownRef.current) return;
       const donate = item ? getDonateForPhoto(item) : activeAlbumDonate?.donate;
-      if (!donate) return;
+      if (!donate || donate.mode === 'header_only') return;
       donatePromptShownRef.current = true;
       setShowPostDownloadDonateHint(true);
     },
@@ -1172,6 +1174,44 @@ export default function App() {
       `${a.display_name || ''} ${a.name} ${a.event_date || ''}`.toLowerCase().includes(q)
     );
   }, [albums, albumSearchQuery]);
+
+  if (maintenanceMode && !viewer) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F8F7F4] px-4 py-12 text-[#111418]">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E6DF] bg-white p-7 text-center shadow-[0_12px_36px_rgba(17,20,24,0.06)]">
+          <div className="mx-auto mb-4 flex justify-center">
+            <BrandLogo subtitle="Tìm ảnh chạy bộ miễn phí" />
+          </div>
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-extrabold text-[#111418]">
+            Hệ thống đang bảo trì nâng cấp
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#5A6270]">
+            RunROOE đang tạm bảo trì để nâng cấp tốc độ tìm ảnh và bổ sung giải chạy mới. Vui lòng
+            quay lại sau ít phút!
+          </p>
+          <div className="mt-6 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#CC3D16]"
+            >
+              Tải lại trang
+            </button>
+            <a
+              href="/admin"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-4 py-2.5 text-xs font-bold text-[#5A6270] hover:text-[#111418]"
+            >
+              <Shield className="h-3.5 w-3.5" />
+              <span>Đăng nhập Quản trị / Nhiếp ảnh gia</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">

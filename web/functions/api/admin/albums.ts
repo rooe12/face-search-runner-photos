@@ -6,13 +6,18 @@ import {
   resolveCallbackOrigin,
 } from '../../types';
 import {
+  AlbumApprovalStatus,
   AlbumVisibility,
   PrivateAlbumScope,
+  TIER_POLICIES,
+  addDaysIsoVn,
   extractMultipleDriveFolderIds,
   generateAccessToken,
   getAlbumCollaborators,
   getAppSettings,
+  isDateExpired,
   normalizeAccountNo,
+  normalizeApprovalStatus,
   normalizeBankCode,
   normalizeCoverInput,
   normalizeDonateAccountName,
@@ -25,6 +30,7 @@ import {
   normalizeWatermarkScale,
   recomputeAlbumAggregate,
   recordAuditLog,
+  resolveEffectiveTier,
   resolvePublicCoverUrl,
   resolvePublicWatermarkUrl,
 } from '../../lib/db';
@@ -53,6 +59,8 @@ interface AlbumRow {
   donate_account_no?: string;
   donate_account_name?: string;
   donate_message?: string;
+  approval_status?: string;
+  expires_at?: string;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -105,6 +113,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
               CASE WHEN watermark_image LIKE 'data:%' THEN '__inline__' ELSE watermark_image END AS watermark_ref,
               watermark_position, watermark_opacity, watermark_scale,
               donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
+              approval_status, expires_at,
               drive_folder_id, drive_url, status,
               total_photos, processed_photos, indexed_photos, indexed_faces,
               no_face_photos, error_count, error_message,
@@ -148,6 +157,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
                    watermark_enabled, '' AS watermark_ref,
                    watermark_position, watermark_opacity, watermark_scale,
                    donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
+                   approval_status, expires_at,
                    drive_folder_id, drive_url, status,
                    total_photos, processed_photos, indexed_photos, indexed_faces,
                    no_face_photos, error_count, error_message,
@@ -197,6 +207,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const ownerOrAdmin = isAdminOrOwner(row, auth.user);
     const collaborators = collabByAlbum.get(row.id) || [];
     const effKey = ownerOrAdmin ? row.access_token || '' : '';
+    const expiresAt = (row.expires_at || '').trim();
     return {
       ...rest,
       display_name: (row.display_name || '').trim(),
@@ -223,6 +234,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       donate_account_no: normalizeAccountNo(row.donate_account_no),
       donate_account_name: normalizeDonateAccountName(row.donate_account_name),
       donate_message: normalizeDonateMessage(row.donate_message),
+      approval_status: normalizeApprovalStatus(row.approval_status) as AlbumApprovalStatus,
+      expires_at: expiresAt,
+      is_expired: isDateExpired(expiresAt),
       visibility: normalizeVisibility(row.visibility) as AlbumVisibility,
       access_token: ownerOrAdmin ? row.access_token || '' : '',
       access_passcode: ownerOrAdmin ? row.access_passcode || '' : '',
@@ -367,6 +381,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
+  const effectiveTier = resolveEffectiveTier(auth.user.tier, auth.user.expires_at, auth.user.role);
+  const tierPolicy = TIER_POLICIES[effectiveTier];
+
+  // Kiểm tra hạn mức số ảnh/giải theo hạng NAG khi chế độ Phân hạng đang BẬT
+  if (
+    album &&
+    appSettings.enable_tiers &&
+    auth.user.role !== 'super_admin' &&
+    tierPolicy.maxPhotosPerAlbum !== null
+  ) {
+    const currentCount = Math.max(album.total_photos || 0, album.indexed_photos || 0);
+    if (currentCount >= tierPolicy.maxPhotosPerAlbum) {
+      return errorResponse(
+        `Giải này đã đạt giới hạn ${tierPolicy.maxPhotosPerAlbum.toLocaleString('vi-VN')} ảnh của hạng ${tierPolicy.label}. Hãy liên hệ Super Admin để nâng hạng (Pro/Event).`,
+        403,
+        'TIER_PHOTO_LIMIT'
+      );
+    }
+  }
+
   const isNewAlbum = !album;
   let autoResolveAlbumName = false;
   if (!album) {
@@ -374,19 +408,24 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     autoResolveAlbumName = !customAlbumName;
     const accessToken = requestedVisibility === 'unlisted' ? generateAccessToken(24) : '';
     const savedPasscode = requestedVisibility === 'unlisted' ? requestedPasscode : '';
+    const approvalStatus: AlbumApprovalStatus =
+      appSettings.require_approval && auth.user.role !== 'super_admin' ? 'pending' : 'active';
+    const finalIsPinned =
+      customIsPinned || (appSettings.enable_tiers && tierPolicy.autoPin) ? 1 : 0;
+    const albumExpiresAt = addDaysIsoVn(tierPolicy.retentionDays);
 
     album = await env.ADMIN_DB!.prepare(
       `INSERT INTO albums
         (album_name, display_name, event_date, is_pinned, cover_image, drive_folder_id, drive_url, status, created_by,
-         visibility, access_token, access_passcode, private_scope)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
+         visibility, access_token, access_passcode, private_scope, approval_status, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)
        RETURNING *`
     )
       .bind(
         initialName,
         customAlbumName,
         customEventDate,
-        customIsPinned,
+        finalIsPinned,
         normalizedCover,
         folderIds[0],
         `https://drive.google.com/drive/folders/${folderIds[0]}`,
@@ -394,7 +433,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         requestedVisibility,
         accessToken,
         savedPasscode,
-        requestedPrivateScope
+        requestedPrivateScope,
+        approvalStatus,
+        albumExpiresAt
       )
       .first<AlbumRow>();
   } else if (normalizedCover && isAdminOrOwner(album, auth.user)) {

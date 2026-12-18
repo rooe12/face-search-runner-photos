@@ -46,6 +46,7 @@ export interface AlbumDonateConfig {
   account_no: string;
   account_name: string;
   message: string;
+  mode?: 'header_only' | 'full';
 }
 
 export interface AlbumSummary {
@@ -68,6 +69,10 @@ interface PublicAppSettings {
   enable_bib_search: boolean;
   enable_watermark?: boolean;
   enable_donate?: boolean;
+  enable_tiers?: boolean;
+  require_approval?: boolean;
+  enable_auto_expire?: boolean;
+  maintenance_mode?: boolean;
 }
 
 export interface ViewerInfo {

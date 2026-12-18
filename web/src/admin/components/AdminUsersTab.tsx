@@ -1,6 +1,38 @@
-import { type FormEvent } from 'react';
-import { Lock, Search, Unlock, UserPlus } from 'lucide-react';
-import { AdminRole, AdminUser } from '../types';
+import { type FormEvent, useState } from 'react';
+import {
+  Calendar,
+  Copy,
+  Crown,
+  Key,
+  Lock,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Unlock,
+  UserPlus,
+} from 'lucide-react';
+import { AdminRole, AdminUser, PhotographerTier } from '../types';
+
+const TIER_META: Record<
+  PhotographerTier,
+  { label: string; quota: string; badgeClass: string }
+> = {
+  free: {
+    label: 'FREE',
+    quota: '3.000 ảnh • 30 ngày • QR Header',
+    badgeClass: 'bg-[#F1EFE9] text-[#5A6270]',
+  },
+  pro: {
+    label: 'PRO',
+    quota: '15.000 ảnh • 90 ngày • Full VietQR',
+    badgeClass: 'bg-blue-50 text-blue-700',
+  },
+  event: {
+    label: 'EVENT',
+    quota: 'Không giới hạn • 180 ngày • Auto ghim',
+    badgeClass: 'bg-amber-100 text-amber-800',
+  },
+};
 
 interface AdminUsersTabProps {
   currentUser: AdminUser;
@@ -9,14 +41,22 @@ interface AdminUsersTabProps {
   newDisplayName: string;
   newPassword: string;
   newRole: AdminRole;
+  newTier: PhotographerTier;
+  newExpiresAt: string;
   userSubmitting: boolean;
   userQuery: string;
   onNewUsernameChange: (v: string) => void;
   onNewDisplayNameChange: (v: string) => void;
   onNewPasswordChange: (v: string) => void;
   onNewRoleChange: (v: AdminRole) => void;
+  onNewTierChange: (v: PhotographerTier) => void;
+  onNewExpiresAtChange: (v: string) => void;
   onUserQueryChange: (v: string) => void;
   onCreateUser: (e: FormEvent) => void;
+  onChangeTier: (u: AdminUser, nextTier: PhotographerTier) => void;
+  onChangeExpiry: (u: AdminUser, nextExpiresAt: string) => void;
+  onRegenerateApiKey: (u: AdminUser) => void;
+  onCopyApiKey: (apiKey: string) => void;
   onResetPassword: (u: AdminUser) => void;
   onToggleActive: (u: AdminUser) => void;
   onDeleteUser: (u: AdminUser) => void;
@@ -29,26 +69,82 @@ export function AdminUsersTab({
   newDisplayName,
   newPassword,
   newRole,
+  newTier,
+  newExpiresAt,
   userSubmitting,
   userQuery,
   onNewUsernameChange,
   onNewDisplayNameChange,
   onNewPasswordChange,
   onNewRoleChange,
+  onNewTierChange,
+  onNewExpiresAtChange,
   onUserQueryChange,
   onCreateUser,
+  onChangeTier,
+  onChangeExpiry,
+  onRegenerateApiKey,
+  onCopyApiKey,
   onResetPassword,
   onToggleActive,
   onDeleteUser,
 }: AdminUsersTabProps) {
+  const [tierFilter, setTierFilter] = useState<'all' | 'super_admin' | PhotographerTier>('all');
+
+  const counts = {
+    total: filteredUsers.length,
+    free: filteredUsers.filter((u) => u.role !== 'super_admin' && (u.tier || 'free') === 'free')
+      .length,
+    pro: filteredUsers.filter((u) => u.role !== 'super_admin' && u.tier === 'pro').length,
+    event: filteredUsers.filter((u) => u.role !== 'super_admin' && u.tier === 'event').length,
+  };
+
+  const displayedUsers = filteredUsers.filter((u) => {
+    if (tierFilter === 'all') return true;
+    if (tierFilter === 'super_admin') return u.role === 'super_admin';
+    return u.role !== 'super_admin' && (u.tier || 'free') === tierFilter;
+  });
+
   return (
     <div className="space-y-5">
+      {/* KPI Phân hạng NAG */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5">
+          <p className="text-[11px] font-bold uppercase text-[#5A6270]">Tổng tài khoản</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#111418]">{counts.total}</p>
+        </div>
+        <div className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5">
+          <p className="text-[11px] font-bold uppercase text-[#5A6270]">Hạng Free</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#111418]">{counts.free}</p>
+          <p className="text-[10px] text-[#5A6270]">3.000 ảnh • 30 ngày</p>
+        </div>
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5">
+          <p className="text-[11px] font-bold uppercase text-blue-700">Hạng Pro</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-blue-900">{counts.pro}</p>
+          <p className="text-[10px] text-blue-700">15.000 ảnh • 90 ngày</p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5">
+          <p className="text-[11px] font-bold uppercase text-amber-800">Hạng Event</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-950">{counts.event}</p>
+          <p className="text-[10px] text-amber-800">Không giới hạn • 180 ngày</p>
+        </div>
+      </div>
+
+      {/* Form thêm tài khoản NAG / Admin */}
       <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
-        <h1 className="text-base font-extrabold text-[#111418]">
-          Thêm tài khoản Nhiếp ảnh gia / Admin
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-base font-extrabold text-[#111418]">
+              Thêm tài khoản Nhiếp ảnh gia / Admin
+            </h1>
+            <p className="mt-0.5 text-xs text-[#5A6270]">
+              Mỗi tài khoản tự động được cấp <code className="font-mono">api_key</code> riêng và áp
+              dụng hạn mức theo hạng <strong>Free / Pro / Event</strong>.
+            </p>
+          </div>
+        </div>
         <form onSubmit={onCreateUser} className="mt-4 grid gap-3 sm:grid-cols-12">
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-bold">Tên đăng nhập *</label>
             <input
               type="text"
@@ -59,7 +155,7 @@ export function AdminUsersTab({
               className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
             />
           </div>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-bold">Tên hiển thị</label>
             <input
               type="text"
@@ -94,89 +190,211 @@ export function AdminUsersTab({
               <option value="super_admin">Super Admin</option>
             </select>
           </div>
-          <div className="flex items-end sm:col-span-2">
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-bold">Hạng NAG</label>
+            <select
+              value={newRole === 'super_admin' ? 'event' : newTier}
+              disabled={newRole === 'super_admin'}
+              onChange={(e) => onNewTierChange(e.target.value as PhotographerTier)}
+              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm font-semibold focus:border-[#E94E24] focus:bg-white focus:outline-none disabled:opacity-55"
+            >
+              <option value="free">Free (3.000 ảnh)</option>
+              <option value="pro">Pro (15.000 ảnh)</option>
+              <option value="event">Event (Không giới hạn)</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-bold">Hạn dùng (tùy chọn)</label>
+            <input
+              type="date"
+              value={newExpiresAt}
+              onChange={(e) => onNewExpiresAtChange(e.target.value)}
+              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-2 text-xs font-semibold focus:border-[#E94E24] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="flex items-end sm:col-span-12">
             <button
               type="submit"
               disabled={userSubmitting}
-              className="flex h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#111418] px-3 text-xs font-bold text-white hover:bg-[#262B33] disabled:opacity-60"
+              className="inline-flex h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#111418] px-5 text-xs font-bold text-white hover:bg-[#262B33] disabled:opacity-60"
             >
               <UserPlus className="h-3.5 w-3.5" />
-              <span>Tạo</span>
+              <span>Tạo tài khoản</span>
             </button>
           </div>
         </form>
       </section>
 
-      <div className="relative max-w-xs">
-        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
-        <input
-          type="text"
-          value={userQuery}
-          onChange={(e) => onUserQueryChange(e.target.value)}
-          placeholder="Tìm tên đăng nhập hoặc họ tên..."
-          className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
-        />
+      {/* Bộ lọc + Tìm kiếm */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: 'all', label: 'Tất cả' },
+              { key: 'super_admin', label: 'Super Admin' },
+              { key: 'free', label: 'Free' },
+              { key: 'pro', label: 'Pro' },
+              { key: 'event', label: 'Event' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setTierFilter(tab.key)}
+              className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                tierFilter === tab.key
+                  ? 'bg-[#111418] text-white'
+                  : 'border border-[#E8E6DF] bg-white text-[#5A6270] hover:text-[#111418]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
+          <input
+            type="text"
+            value={userQuery}
+            onChange={(e) => onUserQueryChange(e.target.value)}
+            placeholder="Tìm tên đăng nhập hoặc họ tên..."
+            className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
+          />
+        </div>
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white lg:block">
+      {/* Bảng danh sách tài khoản Desktop */}
+      <div className="hidden overflow-x-auto rounded-2xl border border-[#E8E6DF] bg-white lg:block">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-extrabold uppercase text-[#5A6270]">
+          <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] uppercase text-[#5A6270]">
             <tr>
-              <th className="px-4 py-3">Tài khoản</th>
-              <th className="px-4 py-3">Vai trò</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <th className="px-4 py-3 font-bold">Tài khoản</th>
+              <th className="px-4 py-3 font-bold">Vai trò &amp; Hạng NAG</th>
+              <th className="px-4 py-3 font-bold">API Key &amp; Hạn dùng</th>
+              <th className="px-4 py-3 font-bold">Giải / Ảnh</th>
+              <th className="px-4 py-3 font-bold">Trạng thái</th>
+              <th className="px-4 py-3 text-right font-bold">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E8E6DF]">
-            {filteredUsers.map((u) => {
+          <tbody className="divide-y divide-[#EFECE4]">
+            {displayedUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
+              const tier: PhotographerTier = u.role === 'super_admin' ? 'event' : u.tier || 'free';
+              const meta = TIER_META[tier];
               return (
-                <tr key={u.id} className="hover:bg-[#FAF9F6]/60">
+                <tr key={u.id} className="hover:bg-[#FAF9F6]">
                   <td className="px-4 py-3">
-                    <p className="font-bold text-[#111418]">
-                      {u.display_name}{' '}
+                    <p className="font-extrabold text-[#111418]">
+                      {u.display_name}
                       {isSelf && (
-                        <span className="ml-1 text-[10px] font-bold text-[#E94E24]">(Bạn)</span>
+                        <span className="ml-1.5 rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#CC3D16]">
+                          Bạn
+                        </span>
                       )}
                     </p>
-                    <p className="text-[11px] text-[#5A6270]">@{u.username}</p>
+                    <p className="font-mono text-[11px] text-[#5A6270]">
+                      #{u.id} • @{u.username}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">
+                    {u.role === 'super_admin' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#111418] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        <Crown className="h-3 w-3 text-amber-300" />
+                        Super Admin
+                      </span>
+                    ) : (
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label={`Đổi hạng cho ${u.username}`}
+                            value={tier}
+                            onChange={(e) =>
+                              onChangeTier(u, e.target.value as PhotographerTier)
+                            }
+                            className={`cursor-pointer rounded-lg border border-[#E8E6DF] px-2 py-1 text-[11px] font-extrabold focus:border-[#E94E24] focus:outline-none ${meta.badgeClass}`}
+                          >
+                            <option value="free">FREE</option>
+                            <option value="pro">PRO</option>
+                            <option value="event">EVENT</option>
+                          </select>
+                        </div>
+                        <p className="text-[10px] text-[#5A6270]">{meta.quota}</p>
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="space-y-1">
+                      {u.api_key && (
+                        <div className="flex items-center gap-1">
+                          <Key className="h-3 w-3 shrink-0 text-[#5A6270]" />
+                          <code className="max-w-[130px] truncate rounded bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] text-[#111418]">
+                            {u.api_key}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => onCopyApiKey(u.api_key!)}
+                            title="Sao chép API Key"
+                            className="cursor-pointer rounded p-1 text-[#5A6270] hover:bg-[#F1EFE9] hover:text-[#111418]"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRegenerateApiKey(u)}
+                            title="Tạo lại API Key mới"
+                            className="cursor-pointer rounded p-1 text-[#5A6270] hover:bg-[#F1EFE9] hover:text-[#E94E24]"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                      {u.role !== 'super_admin' && (
+                        <div className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3 shrink-0 text-[#5A6270]" />
+                          <input
+                            type="date"
+                            aria-label={`Hạn dùng của ${u.username}`}
+                            value={u.expires_at || ''}
+                            onChange={(e) => onChangeExpiry(u, e.target.value)}
+                            className="rounded border border-[#E8E6DF] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#111418]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 tabular-nums">
+                    <p className="font-bold text-[#111418]">{u.albums_count ?? 0} giải</p>
+                    <p className="text-[10px] text-[#5A6270]">
+                      {(u.total_photos ?? 0).toLocaleString('vi-VN')} ảnh
+                    </p>
                   </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        u.role === 'super_admin'
-                          ? 'bg-[#111418] text-white'
-                          : 'bg-[#F1EFE9] text-[#111418]'
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        u.is_active === 1
+                          ? 'bg-[#E8F7F0] text-[#0D9459]'
+                          : 'bg-red-50 text-red-700'
                       }`}
                     >
-                      {u.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
+                      {u.is_active === 1 ? 'Hoạt động' : 'Đã khóa'}
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`font-semibold ${
-                        u.is_active === 1 ? 'text-[#0D9459]' : 'text-red-600'
-                      }`}
-                    >
-                      {u.is_active === 1 ? 'Đang hoạt động' : 'Đã khóa'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => onResetPassword(u)}
-                        className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#F1EFE9]"
+                        className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
                       >
-                        Đặt lại MK
+                        Đổi MK
                       </button>
                       {!isSelf && (
                         <>
                           <button
                             type="button"
                             onClick={() => onToggleActive(u)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#F1EFE9]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
                           >
                             {u.is_active === 1 ? (
                               <>
@@ -191,7 +409,7 @@ export function AdminUsersTab({
                           <button
                             type="button"
                             onClick={() => onDeleteUser(u)}
-                            className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                            className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
                           >
                             Xóa
                           </button>
@@ -206,54 +424,103 @@ export function AdminUsersTab({
         </table>
       </div>
 
-      <div className="space-y-3 lg:hidden">
-        {filteredUsers.map((u) => {
+      {/* Thẻ tài khoản Mobile */}
+      <div className="space-y-2.5 lg:hidden">
+        {displayedUsers.map((u) => {
           const isSelf = u.id === currentUser.id;
+          const tier: PhotographerTier = u.role === 'super_admin' ? 'event' : u.tier || 'free';
+          const meta = TIER_META[tier];
           return (
-            <div
-              key={u.id}
-              className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.04)]"
-            >
+            <div key={u.id} className="rounded-2xl border border-[#E8E6DF] bg-white p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-extrabold text-[#111418]">
-                    {u.display_name}{' '}
-                    {isSelf && <span className="text-xs text-[#E94E24]">(Bạn)</span>}
+                  <p className="text-sm font-extrabold text-[#111418]">{u.display_name}</p>
+                  <p className="font-mono text-xs text-[#5A6270]">
+                    #{u.id} • @{u.username} • {u.albums_count ?? 0} giải •{' '}
+                    {(u.total_photos ?? 0).toLocaleString('vi-VN')} ảnh
                   </p>
-                  <p className="text-xs text-[#5A6270]">@{u.username}</p>
                 </div>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    u.role === 'super_admin'
-                      ? 'bg-[#111418] text-white'
-                      : 'bg-[#F1EFE9] text-[#111418]'
+                    u.is_active === 1 ? 'bg-[#E8F7F0] text-[#0D9459]' : 'bg-red-50 text-red-700'
                   }`}
                 >
-                  {u.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
+                  {u.is_active === 1 ? 'Hoạt động' : 'Đã khóa'}
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E8E6DF] pt-3">
+              {u.role !== 'super_admin' && (
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5">
+                  <div>
+                    <p className="mb-1 text-[10px] font-bold uppercase text-[#5A6270]">Hạng NAG</p>
+                    <select
+                      value={tier}
+                      onChange={(e) => onChangeTier(u, e.target.value as PhotographerTier)}
+                      className={`w-full rounded-lg border border-[#E8E6DF] px-2 py-1 text-xs font-extrabold ${meta.badgeClass}`}
+                    >
+                      <option value="free">FREE</option>
+                      <option value="pro">PRO</option>
+                      <option value="event">EVENT</option>
+                    </select>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-[10px] font-bold uppercase text-[#5A6270]">Hạn dùng</p>
+                    <input
+                      type="date"
+                      value={u.expires_at || ''}
+                      onChange={(e) => onChangeExpiry(u, e.target.value)}
+                      className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2 py-1 text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {u.api_key && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF9F6] px-2.5 py-1.5 text-[11px]">
+                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-[#5A6270]">
+                    <Sparkles className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                    <span className="truncate">{u.api_key}</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onCopyApiKey(u.api_key!)}
+                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#111418] border border-[#E8E6DF]"
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRegenerateApiKey(u)}
+                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#E94E24] border border-[#E8E6DF]"
+                    >
+                      Đổi
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => onResetPassword(u)}
-                  className="flex-1 cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] py-2 text-xs font-bold text-[#111418]"
+                  className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
                 >
-                  Đặt lại MK
+                  Đổi mật khẩu
                 </button>
                 {!isSelf && (
                   <>
                     <button
                       type="button"
                       onClick={() => onToggleActive(u)}
-                      className="flex-1 cursor-pointer rounded-xl border border-[#E8E6DF] bg-white py-2 text-xs font-bold text-[#111418]"
+                      className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
                     >
                       {u.is_active === 1 ? 'Khóa' : 'Mở khóa'}
                     </button>
                     <button
                       type="button"
                       onClick={() => onDeleteUser(u)}
-                      className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700"
+                      className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700"
                     >
                       Xóa
                     </button>

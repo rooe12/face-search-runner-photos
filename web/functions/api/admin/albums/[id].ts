@@ -6,13 +6,16 @@ import {
   resolveCallbackOrigin,
 } from '../../../types';
 import {
+  AlbumApprovalStatus,
   AlbumVisibility,
   PrivateAlbumScope,
   WatermarkPosition,
   generateAccessToken,
   getAlbumCollaborators,
   getAppSettings,
+  isDateExpired,
   normalizeAccountNo,
+  normalizeApprovalStatus,
   normalizeBankCode,
   normalizeCoverInput,
   normalizeDonateAccountName,
@@ -55,6 +58,8 @@ interface AlbumRow {
   donate_account_no?: string;
   donate_account_name?: string;
   donate_message?: string;
+  approval_status?: string;
+  expires_at?: string;
   updated_at?: string;
   drive_folder_id: string;
   drive_url: string;
@@ -76,7 +81,7 @@ interface AlbumSourceRow {
   created_by?: string;
 }
 
-// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, watermark, donate, chế độ hiển thị
+// PATCH /api/admin/albums/:id -> Cập nhật tên hiển thị, ngày chạy, ghim, ảnh bìa, watermark, donate, duyệt giải, hết hạn, chế độ hiển thị
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env);
   if ('error' in auth) return auth.error;
@@ -117,6 +122,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     donate_account_no?: string;
     donate_account_name?: string;
     donate_message?: string;
+    approval_status?: AlbumApprovalStatus;
+    expires_at?: string;
     visibility?: AlbumVisibility;
     access_passcode?: string;
     private_scope?: PrivateAlbumScope;
@@ -233,6 +240,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       ? normalizeDonateMessage(body.donate_message)
       : normalizeDonateMessage(album.donate_message);
 
+  const nextApprovalStatus: AlbumApprovalStatus =
+    auth.user.role === 'super_admin' && body.approval_status !== undefined
+      ? normalizeApprovalStatus(body.approval_status)
+      : normalizeApprovalStatus(album.approval_status);
+
+  const nextExpiresAt =
+    auth.user.role === 'super_admin' && body.expires_at !== undefined
+      ? normalizeEventDate(body.expires_at)
+      : (album.expires_at || '').trim();
+
   const nextVisibility =
     body.visibility !== undefined
       ? normalizeVisibility(body.visibility)
@@ -274,6 +291,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
          donate_account_no = ?,
          donate_account_name = ?,
          donate_message = ?,
+         approval_status = ?,
+         expires_at = ?,
          visibility = ?,
          access_token = ?,
          access_passcode = ?,
@@ -297,6 +316,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       nextDonateAccountNo,
       nextDonateAccountName,
       nextDonateMessage,
+      nextApprovalStatus,
+      nextExpiresAt,
       nextVisibility,
       nextToken,
       nextVisibility === 'unlisted' ? nextPasscode : '',
@@ -353,6 +374,12 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   }
 
   const changeNotes: string[] = [];
+  if (nextApprovalStatus !== normalizeApprovalStatus(album.approval_status)) {
+    changeNotes.push(`Trạng thái duyệt: ${nextApprovalStatus}`);
+  }
+  if (nextExpiresAt !== (album.expires_at || '').trim()) {
+    changeNotes.push(nextExpiresAt ? `Ngày hết hạn: ${nextExpiresAt}` : 'Bỏ ngày hết hạn');
+  }
   if (nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()) {
     changeNotes.push(`Chuyển chủ giải: @${album.created_by || 'system'} -> @${nextCreatedBy}`);
   }
@@ -402,11 +429,13 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     actorUsername: auth.user.username,
     actorRole: auth.user.role,
     action:
-      nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()
-        ? 'album.transfer_owner'
-        : Array.isArray(body.collaborators) && changeNotes.length === 1
-          ? 'album.collaborators'
-          : 'album.update',
+      nextApprovalStatus !== normalizeApprovalStatus(album.approval_status)
+        ? 'album.approve'
+        : nextCreatedBy.toLowerCase() !== (album.created_by || '').trim().toLowerCase()
+          ? 'album.transfer_owner'
+          : Array.isArray(body.collaborators) && changeNotes.length === 1
+            ? 'album.collaborators'
+            : 'album.update',
     targetType: 'album',
     targetId: album.id,
     targetLabel: nextDisplayName || album.album_name,
@@ -431,6 +460,9 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     donate_account_no: nextDonateAccountNo,
     donate_account_name: nextDonateAccountName,
     donate_message: nextDonateMessage,
+    approval_status: nextApprovalStatus,
+    expires_at: nextExpiresAt,
+    is_expired: isDateExpired(nextExpiresAt),
     visibility: nextVisibility,
     access_token: nextToken,
     access_passcode: nextVisibility === 'unlisted' ? nextPasscode : '',

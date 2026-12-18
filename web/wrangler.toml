@@ -10,6 +10,9 @@ database_id = "2d4fec14-8e2f-439d-b970-d99d11891d84"
 
 # Biến công khai cho tên miền riêng RunROOE (photo.1a.com.vn).
 # CANONICAL_REDIRECT = "true" tự động 301 Redirect toàn bộ *.pages.dev sang https://photo.1a.com.vn.
+# Các Feature Flags (enable_tiers, require_approval, enable_donate, enable_watermark,
+# enable_auto_expire, maintenance_mode) và phân hạng NAG (free | pro | event)
+# được lưu trực tiếp trong Cloudflare D1 (bảng app_settings & users) và bật/tắt tức thì tại /admin.
 [vars]
 PUBLIC_APP_URL = "https://photo.1a.com.vn"
 ALLOWED_ORIGINS = "https://photo.1a.com.vn,https://1a.com.vn"

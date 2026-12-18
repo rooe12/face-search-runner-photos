@@ -262,7 +262,7 @@ export function LightboxModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {donate && onOpenDonate && (
+            {donate && donate.mode !== 'header_only' && onOpenDonate && (
               <button
                 type="button"
                 onClick={() => onOpenDonate(item)}

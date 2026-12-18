@@ -1,15 +1,31 @@
 import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../types';
 import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../lib/auth';
-import { recordAuditLog } from '../../lib/db';
+import {
+  PhotographerTier,
+  generatePhotographerApiKey,
+  normalizeEventDate,
+  normalizeTier,
+  recordAuditLog,
+} from '../../lib/db';
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
   if ('error' in auth) return auth.error;
 
   const { results } = await env.ADMIN_DB!.prepare(
-    `SELECT id, username, display_name, role, is_active, created_at, last_login_at
-     FROM users
-     ORDER BY id ASC`
+    `SELECT u.id, u.username, u.display_name, u.role, u.tier, u.api_key, u.expires_at,
+            u.is_active, u.created_at, u.last_login_at,
+            COALESCE(s.albums_count, 0) AS albums_count,
+            COALESCE(s.total_photos, 0) AS total_photos
+     FROM users u
+     LEFT JOIN (
+       SELECT LOWER(created_by) AS owner_key,
+              COUNT(*) AS albums_count,
+              SUM(CASE WHEN total_photos > 0 THEN total_photos ELSE indexed_photos END) AS total_photos
+       FROM albums
+       GROUP BY LOWER(created_by)
+     ) s ON s.owner_key = LOWER(u.username)
+     ORDER BY u.id ASC`
   ).all();
 
   return jsonResponse({ users: results || [] });
@@ -24,6 +40,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     display_name?: string;
     password?: string;
     role?: AdminRole;
+    tier?: PhotographerTier;
+    expires_at?: string;
   }>(request);
   if ('error' in parsed) return parsed.error;
 
@@ -31,6 +49,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const displayName = (parsed.data.display_name || username).trim().slice(0, 80);
   const password = parsed.data.password || '';
   const role: AdminRole = parsed.data.role === 'super_admin' ? 'super_admin' : 'photographer';
+  const tier: PhotographerTier = role === 'super_admin' ? 'event' : normalizeTier(parsed.data.tier);
+  const expiresAt = normalizeEventDate(parsed.data.expires_at);
 
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     return errorResponse('Tên đăng nhập từ 3–32 ký tự (chữ thường, số, ., _, -).', 400);
@@ -48,12 +68,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const passwordHash = await hashPassword(password);
+  const apiKey = generatePhotographerApiKey();
   const created = await env.ADMIN_DB!.prepare(
-    `INSERT INTO users (username, display_name, password_hash, role, is_active)
-     VALUES (?, ?, ?, ?, 1)
-     RETURNING id, username, display_name, role, is_active, created_at, last_login_at`
+    `INSERT INTO users (username, display_name, password_hash, role, tier, api_key, expires_at, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+     RETURNING id, username, display_name, role, tier, api_key, expires_at, is_active, created_at, last_login_at`
   )
-    .bind(username, displayName, passwordHash, role)
+    .bind(username, displayName, passwordHash, role, tier, apiKey, expiresAt)
     .first();
 
   await recordAuditLog(env.ADMIN_DB, {
@@ -62,7 +83,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     action: 'user.create',
     targetType: 'user',
     targetLabel: `@${username}`,
-    details: `Tạo tài khoản "${displayName}" (${role})`,
+    details: `Tạo tài khoản "${displayName}" (${role}, hạng ${tier.toUpperCase()}${expiresAt ? `, hạn ${expiresAt}` : ''})`,
   });
 
   return jsonResponse({ ok: true, user: created }, 201);

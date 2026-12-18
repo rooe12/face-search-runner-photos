@@ -2,9 +2,13 @@ import { Env, jsonResponse } from '../types';
 import {
   AlbumAccessMeta,
   AlbumVisibility,
+  DonateMode,
+  TIER_POLICIES,
   WatermarkPosition,
   getAlbumAccessMap,
   getAppSettings,
+  isDateExpired,
+  resolveEffectiveTier,
   resolvePublicCoverUrl,
   resolvePublicWatermarkUrl,
 } from '../lib/db';
@@ -28,6 +32,7 @@ interface AlbumDonatePublic {
   account_no: string;
   account_name: string;
   message: string;
+  mode: DonateMode;
 }
 
 interface AlbumSummary {
@@ -65,15 +70,22 @@ function buildPublicWatermark(
 
 function buildPublicDonate(
   meta: AlbumAccessMeta | undefined,
-  globalEnabled: boolean
+  globalEnabled: boolean,
+  tiersEnabled: boolean
 ): AlbumDonatePublic | undefined {
   if (!globalEnabled || !meta || !meta.donate_enabled) return undefined;
   if (!meta.donate_bank_code || !meta.donate_account_no) return undefined;
+  let mode: DonateMode = 'full';
+  if (tiersEnabled) {
+    const effTier = resolveEffectiveTier(meta.owner_tier, meta.owner_expires_at, meta.owner_role);
+    mode = TIER_POLICIES[effTier].donateMode;
+  }
   return {
     bank_code: meta.donate_bank_code,
     account_no: meta.donate_account_no,
     account_name: meta.donate_account_name,
     message: meta.donate_message,
+    mode,
   };
 }
 
@@ -229,13 +241,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   for (const item of rawList) {
     const meta = accessMap.get(item.name);
+    const staffBypass = meta ? isAdminOrOwner(meta, sessionUser) : false;
+    // Ẩn giải chưa được duyệt hoặc đã quá hạn (khi bật enable_auto_expire) đối với khách
+    if (meta && !staffBypass) {
+      if (meta.approval_status !== 'active') continue;
+      if (settings.enable_auto_expire && isDateExpired(meta.expires_at)) continue;
+    }
+
     const coverUrl = meta
       ? resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at)
       : '';
     const photoCount = resolveAlbumPhotoCount(meta);
     const faceCount = item.count;
     const watermark = buildPublicWatermark(meta, settings.enable_watermark);
-    const donate = buildPublicDonate(meta, settings.enable_donate);
+    const donate = buildPublicDonate(meta, settings.enable_donate, settings.enable_tiers);
 
     if (!meta || meta.visibility === 'public') {
       visibleWithMeta.push({
@@ -304,40 +323,68 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const photoCount = resolveAlbumPhotoCount(meta);
 
     if (meta) {
-      const label = meta.display_name || meta.album_name;
-      const donate = buildPublicDonate(meta, settings.enable_donate);
-      if (meta.visibility === 'unlisted') {
-        const staffBypass = isAdminOrOwner(meta, sessionUser);
-        const keyValid = isValidUnlistedKey(meta, requestedKey);
+      const staffBypass = isAdminOrOwner(meta, sessionUser);
+      if (!staffBypass && meta.approval_status !== 'active') {
+        linkError = 'Giải chạy này đang chờ Quản trị viên phê duyệt hiển thị.';
+        linkErrorCode = 'NOT_FOUND';
+      } else if (!staffBypass && settings.enable_auto_expire && isDateExpired(meta.expires_at)) {
+        linkError = 'Giải chạy này đã hết hạn lưu trữ công khai.';
+        linkErrorCode = 'NOT_FOUND';
+      } else {
+        const label = meta.display_name || meta.album_name;
+        const donate = buildPublicDonate(meta, settings.enable_donate, settings.enable_tiers);
+        if (meta.visibility === 'unlisted') {
+          const keyValid = isValidUnlistedKey(meta, requestedKey);
 
-        if (staffBypass || keyValid) {
-          const effKey = requestedKey || meta.access_token;
-          const watermark = buildPublicWatermark(meta, settings.enable_watermark, effKey);
-          unlockedAlbum = {
-            name: meta.album_name,
-            display_name: label,
-            event_date: meta.event_date || '',
-            is_pinned: Boolean(meta.is_pinned),
-            cover_image_url: resolvePublicCoverUrl(
-              meta.id,
-              meta.cover_ref,
-              meta.updated_at,
-              effKey
-            ),
-            photo_count: photoCount,
-            face_count: faceCount,
-            count: photoCount ?? faceCount,
-            visibility: 'unlisted',
-            requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
-            ...(watermark ? { watermark } : {}),
-            ...(donate ? { donate } : {}),
-          };
+          if (staffBypass || keyValid) {
+            const effKey = requestedKey || meta.access_token;
+            const watermark = buildPublicWatermark(meta, settings.enable_watermark, effKey);
+            unlockedAlbum = {
+              name: meta.album_name,
+              display_name: label,
+              event_date: meta.event_date || '',
+              is_pinned: Boolean(meta.is_pinned),
+              cover_image_url: resolvePublicCoverUrl(
+                meta.id,
+                meta.cover_ref,
+                meta.updated_at,
+                effKey
+              ),
+              photo_count: photoCount,
+              face_count: faceCount,
+              count: photoCount ?? faceCount,
+              visibility: 'unlisted',
+              requires_passcode: Boolean(meta.access_passcode) && !staffBypass,
+              ...(watermark ? { watermark } : {}),
+              ...(donate ? { donate } : {}),
+            };
+          } else {
+            linkError = 'Đường dẫn truy cập giải nội bộ không hợp lệ hoặc đã bị thu hồi.';
+            linkErrorCode = 'INVALID_LINK';
+          }
+        } else if (meta.visibility === 'private') {
+          if (canViewPrivateAlbum(meta, sessionUser)) {
+            const watermark = buildPublicWatermark(meta, settings.enable_watermark);
+            unlockedAlbum = {
+              name: meta.album_name,
+              display_name: label,
+              event_date: meta.event_date || '',
+              is_pinned: Boolean(meta.is_pinned),
+              cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
+              photo_count: photoCount,
+              face_count: faceCount,
+              count: photoCount ?? faceCount,
+              visibility: 'private',
+              requires_passcode: false,
+              ...(watermark ? { watermark } : {}),
+              ...(donate ? { donate } : {}),
+            };
+          } else {
+            linkError =
+              'Giải chạy này ở chế độ Riêng tư — vui lòng đăng nhập tài khoản nội bộ tại trang quản trị.';
+            linkErrorCode = 'AUTH_REQUIRED';
+          }
         } else {
-          linkError = 'Đường dẫn truy cập giải nội bộ không hợp lệ hoặc đã bị thu hồi.';
-          linkErrorCode = 'INVALID_LINK';
-        }
-      } else if (meta.visibility === 'private') {
-        if (canViewPrivateAlbum(meta, sessionUser)) {
           const watermark = buildPublicWatermark(meta, settings.enable_watermark);
           unlockedAlbum = {
             name: meta.album_name,
@@ -348,32 +395,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             photo_count: photoCount,
             face_count: faceCount,
             count: photoCount ?? faceCount,
-            visibility: 'private',
+            visibility: 'public',
             requires_passcode: false,
             ...(watermark ? { watermark } : {}),
             ...(donate ? { donate } : {}),
           };
-        } else {
-          linkError =
-            'Giải chạy này ở chế độ Riêng tư — vui lòng đăng nhập tài khoản nội bộ tại trang quản trị.';
-          linkErrorCode = 'AUTH_REQUIRED';
         }
-      } else {
-        const watermark = buildPublicWatermark(meta, settings.enable_watermark);
-        unlockedAlbum = {
-          name: meta.album_name,
-          display_name: label,
-          event_date: meta.event_date || '',
-          is_pinned: Boolean(meta.is_pinned),
-          cover_image_url: resolvePublicCoverUrl(meta.id, meta.cover_ref, meta.updated_at),
-          photo_count: photoCount,
-          face_count: faceCount,
-          count: photoCount ?? faceCount,
-          visibility: 'public',
-          requires_passcode: false,
-          ...(watermark ? { watermark } : {}),
-          ...(donate ? { donate } : {}),
-        };
       }
     } else if (namespaceCounts.has(requestedAlbum)) {
       unlockedAlbum = {

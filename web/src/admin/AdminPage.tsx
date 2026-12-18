@@ -4,10 +4,13 @@ import {
   ArrowLeft,
   BookOpen,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Coffee,
   Copy,
+  Crown,
   Database,
   ExternalLink,
   FolderPlus,
@@ -35,6 +38,7 @@ import {
   Trash2,
   Trophy,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
@@ -65,6 +69,7 @@ import {
   AlbumVisibility,
   AuditLogEntry,
   CollaboratorOption,
+  PhotographerTier,
   PineconeQuotaInfo,
   PrivateAlbumScope,
   WatermarkPosition,
@@ -117,6 +122,8 @@ export function AdminPage() {
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<AdminRole>('photographer');
+  const [newTier, setNewTier] = useState<PhotographerTier>('free');
+  const [newExpiresAt, setNewExpiresAt] = useState('');
   const [userSubmitting, setUserSubmitting] = useState(false);
 
   // Change own password state
@@ -135,6 +142,10 @@ export function AdminPage() {
     enable_bib_search: false,
     enable_watermark: true,
     enable_donate: true,
+    enable_tiers: true,
+    require_approval: false,
+    enable_auto_expire: false,
+    maintenance_mode: false,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [pineconeQuota, setPineconeQuota] = useState<PineconeQuotaInfo | null>(null);
@@ -264,9 +275,7 @@ export function AdminPage() {
     }
   }, []);
 
-  const handleToggleSetting = async (
-    key: 'allow_all_albums' | 'enable_bib_search' | 'enable_watermark' | 'enable_donate'
-  ) => {
+  const handleToggleSetting = async (key: keyof AdminAppSettings) => {
     if (!user || user.role !== 'super_admin' || settingsSaving) return;
     const nextValue = !appSettings[key];
     setSettingsSaving(true);
@@ -279,31 +288,41 @@ export function AdminPage() {
         }
       );
       setAppSettings(res.settings);
-      if (key === 'allow_all_albums') {
-        toast.success(
-          res.settings.allow_all_albums
-            ? 'Đã BẬT tùy chọn "Tất cả giải chạy" trên trang tìm ảnh.'
-            : 'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy" — VĐV sẽ chọn từng giải cụ thể.'
-        );
-      } else if (key === 'enable_bib_search') {
-        toast.success(
-          res.settings.enable_bib_search
-            ? 'Đã BẬT tìm kiếm bổ sung bằng Số BIB (OCR sẽ tự chạy khi quét ảnh mới hoặc bấm "Quét BIB").'
-            : 'Đã TẮT tìm kiếm bằng Số BIB trên trang chủ và bỏ qua bước OCR khi quét.'
-        );
-      } else if (key === 'enable_watermark') {
-        toast.success(
-          res.settings.enable_watermark
-            ? 'Đã BẬT đóng Watermark / Logo CLB trên toàn hệ thống (áp dụng cho các giải có bật Watermark).'
-            : 'Đã TẮT Watermark toàn hệ thống — VĐV sẽ xem và tải ảnh không đóng logo.'
-        );
-      } else {
-        toast.success(
-          res.settings.enable_donate
-            ? 'Đã BẬT tính năng "Mời cà phê" (VietQR) cho các giải có nhập số tài khoản.'
-            : 'Đã TẮT tính năng "Mời cà phê" (VietQR) trên toàn bộ trang tìm ảnh.'
-        );
-      }
+      const labelMap: Record<keyof AdminAppSettings, [string, string]> = {
+        allow_all_albums: [
+          'Đã BẬT tùy chọn "Tất cả giải chạy".',
+          'Đã ẨN (Tắt) tùy chọn "Tất cả giải chạy".',
+        ],
+        enable_bib_search: [
+          'Đã BẬT tìm kiếm bổ sung bằng Số BIB.',
+          'Đã TẮT tìm kiếm bằng Số BIB.',
+        ],
+        enable_watermark: [
+          'Đã BẬT đóng Logo / Watermark toàn hệ thống.',
+          'Đã TẮT đóng Logo / Watermark toàn hệ thống.',
+        ],
+        enable_donate: [
+          'Đã BẬT "Mời cà phê" (VietQR) toàn hệ thống.',
+          'Đã TẮT "Mời cà phê" (VietQR) toàn hệ thống.',
+        ],
+        enable_tiers: [
+          'Đã BẬT chế độ Phân hạng NAG (Free / Pro / Event).',
+          'Đã TẮT chế độ Phân hạng — toàn bộ NAG được dùng full tính năng không giới hạn.',
+        ],
+        require_approval: [
+          'Đã BẬT bắt buộc duyệt giải mới (chờ Super Admin duyệt trước khi hiện trang chủ).',
+          'Đã TẮT bắt buộc duyệt — giải mới tự động hiển thị ngay.',
+        ],
+        enable_auto_expire: [
+          'Đã BẬT tự động ẩn các giải quá ngày hết hạn khỏi trang chủ.',
+          'Đã TẮT tự động ẩn giải quá hạn.',
+        ],
+        maintenance_mode: [
+          'Đã BẬT Chế độ bảo trì — trang chủ hiển thị thông báo tạm ngưng (chỉ /admin vào được).',
+          'Đã TẮT Chế độ bảo trì — trang chủ hoạt động bình thường trở lại.',
+        ],
+      };
+      toast.success(res.settings[key] ? labelMap[key][0] : labelMap[key][1]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không cập nhật được cài đặt.');
     } finally {
@@ -766,6 +785,26 @@ export function AdminPage() {
     }
   };
 
+  const handleApproveAlbum = async (album: AdminAlbum) => {
+    if (user?.role !== 'super_admin') return;
+    const key = `approve:${album.id}`;
+    setBusyKey(key);
+    try {
+      await apiFetch(`/api/admin/albums/${album.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ approval_status: 'active' }),
+      });
+      setAlbums((prev) =>
+        prev.map((a) => (a.id === album.id ? { ...a, approval_status: 'active' } : a))
+      );
+      toast.success(`Đã duyệt giải "${album.display_name || album.album_name}" — đã hiển thị trên trang chủ!`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không duyệt được giải.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserSubmitting(true);
@@ -777,18 +816,77 @@ export function AdminPage() {
           display_name: newDisplayName || newUsername,
           password: newPassword,
           role: newRole,
+          tier: newRole === 'super_admin' ? 'event' : newTier,
+          expires_at: newExpiresAt,
         }),
       });
       setNewUsername('');
       setNewDisplayName('');
       setNewPassword('');
       setNewRole('photographer');
-      toast.success('Đã tạo tài khoản mới thành công.');
+      setNewTier('free');
+      setNewExpiresAt('');
+      toast.success('Đã tạo tài khoản mới kèm API Key riêng.');
       await loadUsers();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không tạo được tài khoản.');
     } finally {
       setUserSubmitting(false);
+    }
+  };
+
+  const handleChangeUserTier = async (target: AdminUser, nextTier: PhotographerTier) => {
+    try {
+      await apiFetch(`/api/admin/users/${target.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ tier: nextTier }),
+      });
+      toast.success(`Đã đổi hạng @${target.username} sang ${nextTier.toUpperCase()}.`);
+      await loadUsers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không đổi được hạng NAG.');
+    }
+  };
+
+  const handleChangeUserExpiry = async (target: AdminUser, nextExpiresAt: string) => {
+    try {
+      await apiFetch(`/api/admin/users/${target.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ expires_at: nextExpiresAt }),
+      });
+      toast.success(
+        nextExpiresAt
+          ? `Đã cập nhật hạn dùng @${target.username}: ${nextExpiresAt}.`
+          : `Đã bỏ giới hạn ngày hết hạn cho @${target.username}.`
+      );
+      await loadUsers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không cập nhật được ngày hết hạn.');
+    }
+  };
+
+  const handleRegenerateApiKey = async (target: AdminUser) => {
+    if (!window.confirm(`Tạo lại API Key mới cho @${target.username}? Key cũ sẽ không còn hiệu lực.`)) {
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/users/${target.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ regenerate_api_key: true }),
+      });
+      toast.success(`Đã cấp API Key mới cho @${target.username}.`);
+      await loadUsers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không tạo lại được API Key.');
+    }
+  };
+
+  const handleCopyApiKey = async (apiKey: string) => {
+    try {
+      await navigator.clipboard.writeText(apiKey);
+      toast.success('Đã sao chép API Key!');
+    } catch {
+      window.prompt('Sao chép API Key:', apiKey);
     }
   };
 
@@ -1060,186 +1158,155 @@ export function AdminPage() {
   };
 
   const renderDisplaySettingsCard = () => {
-    const allowAll = appSettings.allow_all_albums;
-    const allowBib = appSettings.enable_bib_search;
-    const allowWatermark = appSettings.enable_watermark;
-    const allowDonate = appSettings.enable_donate;
     const isSuperAdmin = user.role === 'super_admin';
+    const switches: Array<{
+      key: keyof AdminAppSettings;
+      icon: typeof SlidersHorizontal;
+      title: string;
+      onBadge: string;
+      offBadge: string;
+      desc: string;
+      danger?: boolean;
+    }> = [
+      {
+        key: 'enable_tiers',
+        icon: Crown,
+        title: 'Bật chế độ Phân hạng NAG (enable_tiers)',
+        onBadge: 'Đang bật (Free / Pro / Event)',
+        offBadge: 'Đang tắt (Full không giới hạn)',
+        desc: 'Khi TẮT, toàn bộ Nhiếp ảnh gia được dùng full tính năng không giới hạn (tiện chạy thử nghiệm / miễn phí toàn bộ).',
+      },
+      {
+        key: 'require_approval',
+        icon: CheckCircle2,
+        title: 'Bắt buộc duyệt giải mới (require_approval)',
+        onBadge: 'Đang bật (Chờ duyệt)',
+        offBadge: 'Đang tắt (Tự động duyệt)',
+        desc: 'Khi BẬT, giải mới do Nhiếp ảnh gia tạo sẽ ở trạng thái Chờ duyệt và chỉ hiện trên trang chủ sau khi Super Admin bấm Duyệt.',
+      },
+      {
+        key: 'enable_donate',
+        icon: Coffee,
+        title: 'Bật "Mời cà phê" VietQR (enable_donate)',
+        onBadge: 'Đang bật',
+        offBadge: 'Đang tắt toàn web',
+        desc: 'Tắt/bật toàn bộ tính năng tạo mã VietQR động trên trang tìm ảnh (tự ẩn nếu giải để trống số tài khoản).',
+      },
+      {
+        key: 'enable_watermark',
+        icon: Stamp,
+        title: 'Bật đóng Logo / Watermark (enable_watermark)',
+        onBadge: 'Đang bật',
+        offBadge: 'Đang tắt toàn web',
+        desc: 'Tắt/bật tính năng ghép logo bằng Canvas khi VĐV xem và tải ảnh gốc (ảnh trên Google Drive luôn sạch 100%).',
+      },
+      {
+        key: 'enable_auto_expire',
+        icon: Clock,
+        title: 'Tự động ẩn giải quá hạn (enable_auto_expire)',
+        onBadge: 'Đang bật',
+        offBadge: 'Đang tắt',
+        desc: 'Khi BẬT, tự động ẩn các giải đã qua ngày hết hạn (30/90/180 ngày theo hạng NAG) khỏi trang chủ.',
+      },
+      {
+        key: 'maintenance_mode',
+        icon: Wrench,
+        title: 'Chế độ bảo trì (maintenance_mode)',
+        onBadge: 'ĐANG BẢO TRÌ',
+        offBadge: 'Hoạt động bình thường',
+        desc: 'Khi BẬT, trang chủ hiển thị thông báo bảo trì tạm thời cho VĐV (chỉ trang /admin vẫn truy cập được).',
+        danger: true,
+      },
+      {
+        key: 'allow_all_albums',
+        icon: SlidersHorizontal,
+        title: 'Tùy chọn "Tất cả giải chạy" trên trang tìm ảnh',
+        onBadge: 'Đang hiển thị',
+        offBadge: 'Đang ẩn',
+        desc: 'Khi TẮT (mặc định), VĐV chọn trực tiếp từng giải chạy để tìm nhanh và chính xác hơn.',
+      },
+      {
+        key: 'enable_bib_search',
+        icon: Hash,
+        title: 'Tìm kiếm bổ sung bằng Số BIB (OCR)',
+        onBadge: 'Đang bật',
+        offBadge: 'Đang tắt',
+        desc: 'Khi BẬT, trang chủ hiện thêm ô nhập Số BIB và Modal chạy OCR đọc số áo khi quét ảnh.',
+      },
+    ];
+
     return (
-      <section className="divide-y divide-[#E8E6DF] rounded-2xl border border-[#E8E6DF] bg-white px-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:px-5">
-        {/* Công tắc 1: Tùy chọn "Tất cả giải chạy" */}
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-[#E94E24]" />
-              <h2 className="text-sm font-extrabold text-[#111418]">
-                Tùy chọn &ldquo;Tất cả giải chạy&rdquo; trên trang tìm ảnh
-              </h2>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  allowAll
-                    ? 'bg-[#E8F7F0] text-[#0D9459]'
-                    : 'bg-[#F1EFE9] text-[#5A6270]'
-                }`}
-              >
-                {allowAll ? 'Đang hiển thị (Bật)' : 'Đang ẩn (Tắt)'}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#5A6270]">
-              Khi <strong>Tắt (mặc định)</strong>, VĐV chọn trực tiếp từng giải chạy để tìm nhanh và
-              chính xác hơn (tối đa 500 ảnh/lần).
-            </p>
+      <section className="overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E6DF] bg-[#FAF9F6] px-4 py-3 sm:px-5">
+          <div className="flex items-center gap-2">
+            <Settings2 className="h-4 w-4 text-[#E94E24]" />
+            <h2 className="text-sm font-extrabold text-[#111418]">
+              Cài đặt hệ thống (Feature Flags — Super Admin)
+            </h2>
           </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={allowAll}
-            aria-label="Bật hoặc tắt tùy chọn Tất cả giải chạy"
-            disabled={!isSuperAdmin || settingsSaving}
-            onClick={() => handleToggleSetting('allow_all_albums')}
-            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-              allowAll ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
-            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                allowAll ? 'translate-x-7' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <span className="text-[11px] font-semibold text-[#5A6270]">
+            Áp dụng ngay lập tức cho toàn web
+          </span>
         </div>
 
-        {/* Công tắc 2: Tìm kiếm bổ sung bằng Số BIB (OCR + Kết hợp khuôn mặt) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Hash className="h-4 w-4 text-[#E94E24]" />
-              <h2 className="text-sm font-extrabold text-[#111418]">
-                Tìm kiếm bổ sung bằng Số BIB (kết hợp khuôn mặt)
-              </h2>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  allowBib
-                    ? 'bg-[#E8F7F0] text-[#0D9459]'
-                    : 'bg-[#F1EFE9] text-[#5A6270]'
-                }`}
+        <div className="divide-y divide-[#EFECE4] px-4 sm:px-5">
+          {switches.map((sw) => {
+            const Icon = sw.icon;
+            const checked = appSettings[sw.key];
+            return (
+              <div
+                key={sw.key}
+                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
               >
-                {allowBib ? 'Đang bật (OCR + Tìm BIB)' : 'Đang tắt'}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#5A6270]">
-              Khi <strong>Bật</strong>, trang chủ hiện thêm ô nhập Số BIB (tìm riêng hoặc gộp cùng
-              selfie) và Modal sẽ tự chạy OCR đọc số áo khi quét giải mới (hoặc bấm nút{' '}
-              <strong>Quét BIB</strong> cho giải cũ).
-              {!isSuperAdmin && ' (Chỉ Super Admin được đổi cài đặt này.)'}
-            </p>
-          </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        sw.danger && checked ? 'text-red-600' : 'text-[#E94E24]'
+                      }`}
+                    />
+                    <h3 className="text-xs font-extrabold text-[#111418] sm:text-sm">
+                      {sw.title}
+                    </h3>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        checked
+                          ? sw.danger
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-[#E8F7F0] text-[#0D9459]'
+                          : 'bg-[#F1EFE9] text-[#5A6270]'
+                      }`}
+                    >
+                      {checked ? sw.onBadge : sw.offBadge}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#5A6270]">{sw.desc}</p>
+                </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={allowBib}
-            aria-label="Bật hoặc tắt tìm kiếm bằng Số BIB"
-            disabled={!isSuperAdmin || settingsSaving}
-            onClick={() => handleToggleSetting('enable_bib_search')}
-            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-              allowBib ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
-            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                allowBib ? 'translate-x-7' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-
-        {/* Công tắc 3: Đóng Watermark / Logo CLB thông minh */}
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Stamp className="h-4 w-4 text-[#E94E24]" />
-              <h2 className="text-sm font-extrabold text-[#111418]">
-                Đóng Watermark / Logo CLB thông minh
-              </h2>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  allowWatermark
-                    ? 'bg-[#E8F7F0] text-[#0D9459]'
-                    : 'bg-[#F1EFE9] text-[#5A6270]'
-                }`}
-              >
-                {allowWatermark ? 'Đang bật (theo từng giải)' : 'Đang tắt toàn hệ thống'}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#5A6270]">
-              Ảnh gốc trên Google Drive được giữ sạch 100%. Khi <strong>Bật</strong>, các giải có
-              tải lên Logo trong phần <strong>Cài đặt giải</strong> sẽ tự động đóng dấu khi VĐV xem
-              hoặc tải về.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={allowWatermark}
-            aria-label="Bật hoặc tắt đóng Watermark toàn hệ thống"
-            disabled={!isSuperAdmin || settingsSaving}
-            onClick={() => handleToggleSetting('enable_watermark')}
-            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-              allowWatermark ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
-            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                allowWatermark ? 'translate-x-7' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-
-        {/* Công tắc 4: Mời cà phê (Donate via VietQR) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Coffee className="h-4 w-4 text-[#E94E24]" />
-              <h2 className="text-sm font-extrabold text-[#111418]">
-                &ldquo;Mời cà phê&rdquo; (Donate via VietQR động)
-              </h2>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  allowDonate
-                    ? 'bg-[#E8F7F0] text-[#0D9459]'
-                    : 'bg-[#F1EFE9] text-[#5A6270]'
-                }`}
-              >
-                {allowDonate ? 'Đang bật (tự ẩn nếu trống STK)' : 'Đang tắt toàn hệ thống'}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#5A6270]">
-              Tự động tạo mã VietQR động theo ngân hàng và số tài khoản của từng giải/nhiếp ảnh
-              gia. Tắt công tắc này sẽ ẩn toàn bộ nút Mời cà phê trên mọi giải.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={allowDonate}
-            aria-label="Bật hoặc tắt tính năng Mời cà phê VietQR"
-            disabled={!isSuperAdmin || settingsSaving}
-            onClick={() => handleToggleSetting('enable_donate')}
-            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-              allowDonate ? 'bg-[#E94E24]' : 'bg-[#D5D2C9]'
-            } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                allowDonate ? 'translate-x-7' : 'translate-x-1'
-              }`}
-            />
-          </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={checked}
+                  aria-label={sw.title}
+                  disabled={!isSuperAdmin || settingsSaving}
+                  onClick={() => handleToggleSetting(sw.key)}
+                  className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
+                    checked
+                      ? sw.danger
+                        ? 'bg-red-600'
+                        : 'bg-[#E94E24]'
+                      : 'bg-[#D5D2C9]'
+                  } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      checked ? 'translate-x-7' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
     );
@@ -1943,6 +2010,17 @@ export function AdminPage() {
                                       {alb.display_name || alb.album_name}
                                     </p>
                                     <VisibilityBadge album={alb} />
+                                    {alb.approval_status === 'pending' && (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                        <Clock className="h-2.5 w-2.5" />
+                                        Chờ duyệt
+                                      </span>
+                                    )}
+                                    {alb.is_expired && (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                        Quá hạn ({alb.expires_at})
+                                      </span>
+                                    )}
                                     {user.role !== 'super_admin' &&
                                       alb.created_by !== user.username && (
                                         <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200">
@@ -1965,6 +2043,7 @@ export function AdminPage() {
                                       {sourceCount} nguồn Drive
                                     </span>
                                     {alb.event_date ? ` • ${alb.event_date}` : ''}
+                                    {alb.expires_at ? ` • Hạn: ${alb.expires_at}` : ''}
                                     {alb.display_name && alb.display_name !== alb.album_name
                                       ? ` • NS: ${alb.album_name}`
                                       : ''}{' '}
@@ -2013,6 +2092,19 @@ export function AdminPage() {
 
                             <td className="px-4 py-3.5 text-right">
                               <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                {user.role === 'super_admin' &&
+                                  alb.approval_status === 'pending' && (
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `approve:${alb.id}`}
+                                      onClick={() => handleApproveAlbum(alb)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0D9459] px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#0A7A49] disabled:opacity-55"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Duyệt giải
+                                    </button>
+                                  )}
+
                                 {canShowQr && (
                                   <button
                                     type="button"
@@ -2171,6 +2263,17 @@ export function AdminPage() {
                             </h3>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <VisibilityBadge album={alb} />
+                              {alb.approval_status === 'pending' && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                  <Clock className="h-2.5 w-2.5" />
+                                  Chờ duyệt
+                                </span>
+                              )}
+                              {alb.is_expired && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                  Quá hạn
+                                </span>
+                              )}
                               {user.role !== 'super_admin' && alb.created_by !== user.username && (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200">
                                   <Users className="h-2.5 w-2.5" />
@@ -2218,6 +2321,18 @@ export function AdminPage() {
                       )}
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
+                        {user.role === 'super_admin' && alb.approval_status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `approve:${alb.id}`}
+                            onClick={() => handleApproveAlbum(alb)}
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-[#0D9459] px-3 py-2 text-xs font-extrabold text-white"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Duyệt giải
+                          </button>
+                        )}
+
                         {canShowQr && (
                           <button
                             type="button"
@@ -2327,14 +2442,22 @@ export function AdminPage() {
           newDisplayName={newDisplayName}
           newPassword={newPassword}
           newRole={newRole}
+          newTier={newTier}
+          newExpiresAt={newExpiresAt}
           userSubmitting={userSubmitting}
           userQuery={userQuery}
           onNewUsernameChange={setNewUsername}
           onNewDisplayNameChange={setNewDisplayName}
           onNewPasswordChange={setNewPassword}
           onNewRoleChange={setNewRole}
+          onNewTierChange={setNewTier}
+          onNewExpiresAtChange={setNewExpiresAt}
           onUserQueryChange={setUserQuery}
           onCreateUser={handleCreateUser}
+          onChangeTier={handleChangeUserTier}
+          onChangeExpiry={handleChangeUserExpiry}
+          onRegenerateApiKey={handleRegenerateApiKey}
+          onCopyApiKey={handleCopyApiKey}
           onResetPassword={handleResetUserPassword}
           onToggleActive={handleToggleUserActive}
           onDeleteUser={handleDeleteUser}
@@ -2391,10 +2514,28 @@ export function AdminPage() {
           </div>
 
           <div className="border-b border-[#E8E6DF] px-5 py-3.5">
-            <p className="truncate text-xs font-extrabold text-[#111418]">{user.display_name}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-extrabold text-[#111418]">{user.display_name}</p>
+              {user.role !== 'super_admin' && (
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                    user.tier === 'event'
+                      ? 'bg-amber-100 text-amber-800'
+                      : user.tier === 'pro'
+                        ? 'bg-blue-50 text-blue-700'
+                        : 'bg-[#F1EFE9] text-[#5A6270]'
+                  }`}
+                >
+                  {user.tier || 'free'}
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 text-[11px] font-semibold text-[#5A6270]">
               @{user.username} • {user.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
             </p>
+            {user.role !== 'super_admin' && user.expires_at && (
+              <p className="mt-0.5 text-[10px] text-[#5A6270]">Hạn gói: {user.expires_at}</p>
+            )}
           </div>
 
           <nav className="flex-1 space-y-1 p-3">

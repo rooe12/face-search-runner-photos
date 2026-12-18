@@ -1,6 +1,12 @@
 import { Env, errorResponse, jsonResponse, parseJsonBody } from '../../../types';
 import { AdminRole, hashPassword, requireAdmin, validatePasswordInput } from '../../../lib/auth';
-import { recordAuditLog } from '../../../lib/db';
+import {
+  PhotographerTier,
+  generatePhotographerApiKey,
+  normalizeEventDate,
+  normalizeTier,
+  recordAuditLog,
+} from '../../../lib/db';
 
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params }) => {
   const auth = await requireAdmin(request, env, 'super_admin');
@@ -14,6 +20,9 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   const parsed = await parseJsonBody<{
     display_name?: string;
     role?: AdminRole;
+    tier?: PhotographerTier;
+    expires_at?: string;
+    regenerate_api_key?: boolean;
     is_active?: boolean;
     password?: string;
   }>(request, 'Dữ liệu không hợp lệ.');
@@ -41,6 +50,23 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
     binds.push(body.role);
     notes.push(`Vai trò: ${body.role}`);
   }
+  if (body.tier !== undefined) {
+    const nextTier = normalizeTier(body.tier);
+    updates.push('tier = ?');
+    binds.push(nextTier);
+    notes.push(`Đổi hạng: ${nextTier.toUpperCase()}`);
+  }
+  if (body.expires_at !== undefined) {
+    const nextExp = normalizeEventDate(body.expires_at);
+    updates.push('expires_at = ?');
+    binds.push(nextExp);
+    notes.push(nextExp ? `Hạn dùng: ${nextExp}` : 'Bỏ ngày hết hạn');
+  }
+  if (body.regenerate_api_key === true) {
+    updates.push('api_key = ?');
+    binds.push(generatePhotographerApiKey());
+    notes.push('Tạo lại API Key');
+  }
   if (typeof body.is_active === 'boolean') {
     updates.push('is_active = ?');
     binds.push(body.is_active ? 1 : 0);
@@ -63,7 +89,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   binds.push(targetId);
   const updated = await env.ADMIN_DB!.prepare(
     `UPDATE users SET ${updates.join(', ')} WHERE id = ?
-     RETURNING id, username, display_name, role, is_active, created_at, last_login_at`
+     RETURNING id, username, display_name, role, tier, api_key, expires_at, is_active, created_at, last_login_at`
   )
     .bind(...binds)
     .first<{ id: number; username: string }>();

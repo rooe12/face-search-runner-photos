@@ -1,13 +1,20 @@
 export type AdminRole = 'super_admin' | 'photographer';
+export type PhotographerTier = 'free' | 'pro' | 'event';
+export type AlbumApprovalStatus = 'pending' | 'active' | 'rejected';
 
 export interface AdminUser {
   id: number;
   username: string;
   display_name: string;
   role: AdminRole;
+  tier?: PhotographerTier;
+  api_key?: string;
+  expires_at?: string;
   is_active?: number;
   created_at?: string;
   last_login_at?: string | null;
+  albums_count?: number;
+  total_photos?: number;
 }
 
 export interface AdminCapabilities {
@@ -78,6 +85,9 @@ export interface AdminAlbum {
   donate_account_no?: string;
   donate_account_name?: string;
   donate_message?: string;
+  approval_status?: AlbumApprovalStatus;
+  expires_at?: string;
+  is_expired?: boolean;
   drive_folder_id: string;
   drive_url: string;
   status: 'queued' | 'indexing' | 'done' | 'error';
@@ -115,6 +125,10 @@ export interface AdminAppSettings {
   enable_bib_search: boolean;
   enable_watermark: boolean;
   enable_donate: boolean;
+  enable_tiers: boolean;
+  require_approval: boolean;
+  enable_auto_expire: boolean;
+  maintenance_mode: boolean;
 }
 
 export interface AuditLogEntry {

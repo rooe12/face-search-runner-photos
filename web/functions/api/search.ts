@@ -11,6 +11,7 @@ import {
   getAlbumAccessMap,
   getAppSettings,
   getClientIp,
+  isDateExpired,
   normalizeBibNumber,
   timingSafeEqualStr,
 } from '../lib/db';
@@ -187,6 +188,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     getAuthenticatedUser(request, env).catch(() => null),
   ]);
 
+  if (appSettings.maintenance_mode && !sessionUser) {
+    return errorResponse(
+      'Hệ thống đang bảo trì nâng cấp tạm thời. Vui lòng quay lại sau ít phút!',
+      503,
+      'MAINTENANCE_MODE'
+    );
+  }
+
   const activeBibQuery = appSettings.enable_bib_search ? bibQuery : '';
 
   if (!imageBlob && !activeBibQuery) {
@@ -217,6 +226,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
   } else {
     const meta = accessMap.get(album);
+    const staffBypass = meta ? isAdminOrOwner(meta, sessionUser) : false;
+    if (meta && !staffBypass) {
+      if (meta.approval_status !== 'active') {
+        return errorResponse('Giải chạy này đang chờ Quản trị viên phê duyệt.', 403, 'PENDING_APPROVAL');
+      }
+      if (appSettings.enable_auto_expire && isDateExpired(meta.expires_at)) {
+        return errorResponse('Giải chạy này đã hết hạn lưu trữ công khai.', 410, 'ALBUM_EXPIRED');
+      }
+    }
     if (meta && meta.visibility === 'unlisted') {
       const staffBypass = isAdminOrOwner(meta, sessionUser);
 

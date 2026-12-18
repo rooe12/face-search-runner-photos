@@ -18,47 +18,34 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     return errorResponse('Chưa gắn Cloudflare D1 database (ADMIN_DB).', 503, 'MISSING_D1');
   }
 
-  const parsed = await parseJsonBody<{
-    allow_all_albums?: unknown;
-    enable_bib_search?: unknown;
-    enable_watermark?: unknown;
-    enable_donate?: unknown;
-  }>(request);
+  const parsed = await parseJsonBody<Record<string, unknown>>(request);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
 
+  const ALLOWED_BOOLEAN_KEYS = [
+    'allow_all_albums',
+    'enable_bib_search',
+    'enable_watermark',
+    'enable_donate',
+    'enable_tiers',
+    'require_approval',
+    'enable_auto_expire',
+    'maintenance_mode',
+  ] as const;
+
   const updates: Array<{ key: string; val: string }> = [];
-  if (body.allow_all_albums !== undefined) {
-    if (typeof body.allow_all_albums !== 'boolean') {
-      return errorResponse('allow_all_albums phải là boolean.', 400);
+  for (const key of ALLOWED_BOOLEAN_KEYS) {
+    if (body[key] !== undefined) {
+      if (typeof body[key] !== 'boolean') {
+        return errorResponse(`${key} phải là boolean.`, 400);
+      }
+      updates.push({ key, val: body[key] ? '1' : '0' });
     }
-    updates.push({ key: 'allow_all_albums', val: body.allow_all_albums ? '1' : '0' });
-  }
-
-  if (body.enable_bib_search !== undefined) {
-    if (typeof body.enable_bib_search !== 'boolean') {
-      return errorResponse('enable_bib_search phải là boolean.', 400);
-    }
-    updates.push({ key: 'enable_bib_search', val: body.enable_bib_search ? '1' : '0' });
-  }
-
-  if (body.enable_watermark !== undefined) {
-    if (typeof body.enable_watermark !== 'boolean') {
-      return errorResponse('enable_watermark phải là boolean.', 400);
-    }
-    updates.push({ key: 'enable_watermark', val: body.enable_watermark ? '1' : '0' });
-  }
-
-  if (body.enable_donate !== undefined) {
-    if (typeof body.enable_donate !== 'boolean') {
-      return errorResponse('enable_donate phải là boolean.', 400);
-    }
-    updates.push({ key: 'enable_donate', val: body.enable_donate ? '1' : '0' });
   }
 
   if (updates.length === 0) {
     return errorResponse(
-      'Cần cung cấp ít nhất một trường cài đặt hợp lệ (allow_all_albums, enable_bib_search, enable_watermark hoặc enable_donate).',
+      `Cần cung cấp ít nhất một trường cài đặt hợp lệ (${ALLOWED_BOOLEAN_KEYS.join(', ')}).`,
       400
     );
   }

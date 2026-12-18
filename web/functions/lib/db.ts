@@ -1,4 +1,4 @@
-const CURRENT_SCHEMA_VERSION = '2026-12-17-v1';
+const CURRENT_SCHEMA_VERSION = '2026-12-18-tiers-v1';
 let schemaInitialized = false;
 
 export async function ensureAdminSchema(db: D1Database): Promise<void> {
@@ -109,6 +109,22 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
       `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
        VALUES ('enable_donate', '1', 'system')`
     ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('enable_tiers', '1', 'system')`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('require_approval', '0', 'system')`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('enable_auto_expire', '0', 'system')`
+    ),
+    db.prepare(
+      `INSERT OR IGNORE INTO app_settings (key, value, updated_by)
+       VALUES ('maintenance_mode', '0', 'system')`
+    ),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS photo_bibs (
         album_id INTEGER NOT NULL,
@@ -189,6 +205,11 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     `ALTER TABLE albums ADD COLUMN donate_account_no TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN donate_account_name TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE albums ADD COLUMN donate_message TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE albums ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'active'`,
+    `ALTER TABLE albums ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN api_key TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'free'`,
+    `ALTER TABLE users ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of albumAlterStatements) {
     try {
@@ -196,6 +217,21 @@ export async function ensureAdminSchema(db: D1Database): Promise<void> {
     } catch {
       // Cột đã tồn tại
     }
+  }
+
+  // Cấp tự động api_key cho các tài khoản cũ chưa có api_key
+  try {
+    const missingKeys = await db
+      .prepare("SELECT id FROM users WHERE api_key IS NULL OR TRIM(api_key) = ''")
+      .all<{ id: number }>();
+    for (const u of missingKeys.results || []) {
+      await db
+        .prepare('UPDATE users SET api_key = ? WHERE id = ?')
+        .bind(generatePhotographerApiKey(), u.id)
+        .run();
+    }
+  } catch {
+    // Bỏ qua nếu không có bản ghi cần backfill
   }
 
   // Tự động di chuyển các album cũ đã có drive_folder_id sang bảng album_sources (không mất dữ liệu)
@@ -396,11 +432,15 @@ export async function recomputeAlbumAggregate(db: D1Database, albumId: number): 
     .run();
 }
 
-interface AppSettings {
+export interface AppSettings {
   allow_all_albums: boolean;
   enable_bib_search: boolean;
   enable_watermark: boolean;
   enable_donate: boolean;
+  enable_tiers: boolean;
+  require_approval: boolean;
+  enable_auto_expire: boolean;
+  maintenance_mode: boolean;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -408,6 +448,10 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   enable_bib_search: false,
   enable_watermark: true,
   enable_donate: true,
+  enable_tiers: true,
+  require_approval: false,
+  enable_auto_expire: false,
+  maintenance_mode: false,
 };
 
 export async function getAppSettings(db: D1Database | undefined): Promise<AppSettings> {
@@ -430,6 +474,14 @@ export async function getAppSettings(db: D1Database | undefined): Promise<AppSet
         settings.enable_watermark = truthy;
       } else if (row.key === 'enable_donate') {
         settings.enable_donate = truthy;
+      } else if (row.key === 'enable_tiers') {
+        settings.enable_tiers = truthy;
+      } else if (row.key === 'require_approval') {
+        settings.require_approval = truthy;
+      } else if (row.key === 'enable_auto_expire') {
+        settings.enable_auto_expire = truthy;
+      } else if (row.key === 'maintenance_mode') {
+        settings.maintenance_mode = truthy;
       }
     }
     return settings;
@@ -460,6 +512,9 @@ export async function setAppSetting(
 
 export type AlbumVisibility = 'public' | 'unlisted' | 'private';
 export type PrivateAlbumScope = 'all_accounts' | 'owner_only';
+export type PhotographerTier = 'free' | 'pro' | 'event';
+export type AlbumApprovalStatus = 'pending' | 'active' | 'rejected';
+export type DonateMode = 'header_only' | 'full';
 export type WatermarkPosition =
   | 'bottom-right'
   | 'bottom-left'
@@ -467,6 +522,85 @@ export type WatermarkPosition =
   | 'top-left'
   | 'bottom-center'
   | 'center';
+
+export interface TierPolicy {
+  tier: PhotographerTier;
+  label: string;
+  maxPhotosPerAlbum: number | null;
+  retentionDays: number;
+  donateMode: DonateMode;
+  autoPin: boolean;
+}
+
+export const TIER_POLICIES: Record<PhotographerTier, TierPolicy> = {
+  free: {
+    tier: 'free',
+    label: 'Free',
+    maxPhotosPerAlbum: 3000,
+    retentionDays: 30,
+    donateMode: 'header_only',
+    autoPin: false,
+  },
+  pro: {
+    tier: 'pro',
+    label: 'Pro',
+    maxPhotosPerAlbum: 15000,
+    retentionDays: 90,
+    donateMode: 'full',
+    autoPin: false,
+  },
+  event: {
+    tier: 'event',
+    label: 'Event',
+    maxPhotosPerAlbum: null,
+    retentionDays: 180,
+    donateMode: 'full',
+    autoPin: true,
+  },
+};
+
+export function normalizeTier(raw: unknown): PhotographerTier {
+  if (raw === 'pro' || raw === 'event' || raw === 'free') return raw;
+  return 'free';
+}
+
+export function normalizeApprovalStatus(raw: unknown): AlbumApprovalStatus {
+  if (raw === 'pending' || raw === 'rejected' || raw === 'active') return raw;
+  return 'active';
+}
+
+export function generatePhotographerApiKey(): string {
+  return `rr_nag_${generateAccessToken(24)}`;
+}
+
+export function getTodayIsoVn(): string {
+  const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vnTime.toISOString().slice(0, 10);
+}
+
+export function addDaysIsoVn(days: number): string {
+  const vnTime = new Date(Date.now() + (7 * 60 * 60 + days * 86400) * 1000);
+  return vnTime.toISOString().slice(0, 10);
+}
+
+export function isDateExpired(isoDate?: string | null): boolean {
+  const clean = (isoDate || '').trim().slice(0, 10);
+  if (!clean || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
+  return clean < getTodayIsoVn();
+}
+
+export function resolveEffectiveTier(
+  tier: unknown,
+  userExpiresAt: string | null | undefined,
+  role?: string
+): PhotographerTier {
+  if (role === 'super_admin') return 'event';
+  const normalized = normalizeTier(tier);
+  if (normalized !== 'free' && isDateExpired(userExpiresAt)) {
+    return 'free';
+  }
+  return normalized;
+}
 
 export interface AlbumAccessMeta {
   id: number;
@@ -485,6 +619,11 @@ export interface AlbumAccessMeta {
   donate_account_no: string;
   donate_account_name: string;
   donate_message: string;
+  approval_status: AlbumApprovalStatus;
+  expires_at: string;
+  owner_tier: PhotographerTier;
+  owner_expires_at: string;
+  owner_role: string;
   updated_at: string;
   total_photos: number;
   indexed_photos: number;
@@ -812,15 +951,18 @@ export async function getAlbumAccessMap(
     const [albumsRes, collabRes] = await Promise.all([
       db
         .prepare(
-          `SELECT id, album_name, display_name, event_date, is_pinned, updated_at,
-                  total_photos, indexed_photos, indexed_faces,
-                  CASE WHEN cover_image LIKE 'data:%' THEN '__inline__' ELSE cover_image END AS cover_ref,
-                  watermark_enabled,
-                  CASE WHEN watermark_image LIKE 'data:%' THEN '__inline__' ELSE watermark_image END AS watermark_ref,
-                  watermark_position, watermark_opacity, watermark_scale,
-                  donate_enabled, donate_bank_code, donate_account_no, donate_account_name, donate_message,
-                  visibility, access_token, access_passcode, private_scope, created_by
-           FROM albums`
+          `SELECT a.id, a.album_name, a.display_name, a.event_date, a.is_pinned, a.updated_at,
+                  a.total_photos, a.indexed_photos, a.indexed_faces,
+                  CASE WHEN a.cover_image LIKE 'data:%' THEN '__inline__' ELSE a.cover_image END AS cover_ref,
+                  a.watermark_enabled,
+                  CASE WHEN a.watermark_image LIKE 'data:%' THEN '__inline__' ELSE a.watermark_image END AS watermark_ref,
+                  a.watermark_position, a.watermark_opacity, a.watermark_scale,
+                  a.donate_enabled, a.donate_bank_code, a.donate_account_no, a.donate_account_name, a.donate_message,
+                  a.approval_status, a.expires_at,
+                  a.visibility, a.access_token, a.access_passcode, a.private_scope, a.created_by,
+                  u.tier AS owner_tier, u.expires_at AS owner_expires_at, u.role AS owner_role
+           FROM albums a
+           LEFT JOIN users u ON LOWER(u.username) = LOWER(a.created_by)`
         )
         .all<{
           id: number;
@@ -843,11 +985,16 @@ export async function getAlbumAccessMap(
           donate_account_no: string;
           donate_account_name: string;
           donate_message: string;
+          approval_status: string;
+          expires_at: string;
           visibility: string;
           access_token: string;
           access_passcode: string;
           private_scope: string;
           created_by: string;
+          owner_tier: string | null;
+          owner_expires_at: string | null;
+          owner_role: string | null;
         }>(),
       db
         .prepare('SELECT album_id, username FROM album_collaborators ORDER BY username ASC')
@@ -882,6 +1029,11 @@ export async function getAlbumAccessMap(
         donate_account_no: normalizeAccountNo(row.donate_account_no),
         donate_account_name: normalizeDonateAccountName(row.donate_account_name),
         donate_message: normalizeDonateMessage(row.donate_message),
+        approval_status: normalizeApprovalStatus(row.approval_status),
+        expires_at: (row.expires_at || '').trim(),
+        owner_tier: normalizeTier(row.owner_tier),
+        owner_expires_at: (row.owner_expires_at || '').trim(),
+        owner_role: (row.owner_role || '').trim(),
         updated_at: (row.updated_at || '').trim(),
         total_photos: row.total_photos || 0,
         indexed_photos: row.indexed_photos || 0,

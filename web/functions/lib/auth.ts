@@ -1,5 +1,5 @@
 import { Env, errorResponse, isLocalRequest } from '../types';
-import { ensureAdminSchema } from './db';
+import { ensureAdminSchema, normalizeTier, PhotographerTier } from './db';
 
 export type AdminRole = 'super_admin' | 'photographer';
 
@@ -9,6 +9,9 @@ export interface AdminUserRow {
   display_name: string;
   password_hash: string;
   role: AdminRole;
+  tier?: PhotographerTier;
+  api_key?: string;
+  expires_at?: string;
   is_active: number;
   created_at: string;
   last_login_at: string | null;
@@ -19,6 +22,9 @@ export interface SessionUser {
   username: string;
   display_name: string;
   role: AdminRole;
+  tier: PhotographerTier;
+  api_key: string;
+  expires_at: string;
 }
 
 const SESSION_COOKIE_NAME = 'runrooe_admin_session';
@@ -150,7 +156,7 @@ async function signHmac(message: string, secret: string): Promise<Uint8Array> {
 }
 
 export async function createSessionToken(
-  user: SessionUser,
+  user: Pick<SessionUser, 'id' | 'username' | 'role'>,
   env: Env,
   request?: Request
 ): Promise<string> {
@@ -241,10 +247,15 @@ export async function getAuthenticatedUser(
 
   await ensureAdminSchema(env.ADMIN_DB);
   const row = await env.ADMIN_DB.prepare(
-    'SELECT id, username, display_name, role, is_active FROM users WHERE id = ?'
+    'SELECT id, username, display_name, role, tier, api_key, expires_at, is_active FROM users WHERE id = ?'
   )
     .bind(claims.uid)
-    .first<Pick<AdminUserRow, 'id' | 'username' | 'display_name' | 'role' | 'is_active'>>();
+    .first<
+      Pick<
+        AdminUserRow,
+        'id' | 'username' | 'display_name' | 'role' | 'tier' | 'api_key' | 'expires_at' | 'is_active'
+      >
+    >();
 
   if (!row || row.is_active !== 1) return null;
 
@@ -253,6 +264,9 @@ export async function getAuthenticatedUser(
     username: row.username,
     display_name: row.display_name,
     role: row.role,
+    tier: normalizeTier(row.tier),
+    api_key: (row.api_key || '').trim(),
+    expires_at: (row.expires_at || '').trim(),
   };
 }
 
