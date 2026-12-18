@@ -1371,7 +1371,12 @@ export default function App() {
           </div>
 
           <div className="flex items-center justify-between border-t border-[#E8E6DF] bg-[#FAF9F6] px-5 py-3 text-[11px] text-[#5A6270]">
-            <span>photo.1a.com.vn</span>
+            <a
+              href="mailto:lienhe@1a.com.vn"
+              className="hover:text-[#111418] hover:underline"
+            >
+              lienhe@1a.com.vn
+            </a>
             <a
               href="/admin"
               className="inline-flex items-center gap-1 font-bold text-[#111418] hover:text-[#E94E24]"
