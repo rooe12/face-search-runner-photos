@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Calendar,
   ChevronDown,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   FolderPlus,
   Globe,
   Hash,
+  HelpCircle,
   History,
   ImagePlus,
   Images,
@@ -33,6 +35,7 @@ import {
   Trash2,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { useToast } from '../components/ToastProvider';
@@ -47,6 +50,7 @@ import {
 } from './components/AdminBadges';
 import { AdminAuthView } from './components/AdminAuthView';
 import { AdminAuditTab } from './components/AdminAuditTab';
+import { AdminGuideTab } from './components/AdminGuideTab';
 import { AdminUsersTab } from './components/AdminUsersTab';
 import { AdminPasswordTab } from './components/AdminPasswordTab';
 import { AlbumEditModal } from './components/AlbumEditModal';
@@ -66,7 +70,7 @@ import {
   WatermarkPosition,
 } from './types';
 
-type AdminTab = 'overview' | 'albums' | 'users' | 'audit' | 'password';
+type AdminTab = 'overview' | 'albums' | 'guide' | 'users' | 'audit' | 'password';
 type AlbumStatusFilter = 'all' | 'active' | 'done' | 'error';
 type AddMode = 'new' | 'existing';
 
@@ -135,6 +139,7 @@ export function AdminPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [pineconeQuota, setPineconeQuota] = useState<PineconeQuotaInfo | null>(null);
   const [qrAlbum, setQrAlbum] = useState<AdminAlbum | null>(null);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   // Thông tin bổ sung & chế độ hiển thị khi tạo giải mới
   const [newEventDate, setNewEventDate] = useState('');
@@ -932,6 +937,7 @@ export function AdminPage() {
   }> = [
     { key: 'overview', label: 'Tổng quan', short: 'Tổng quan', icon: LayoutDashboard },
     { key: 'albums', label: 'Album & Link Drive', short: 'Album', icon: FolderPlus, count: albums.length },
+    { key: 'guide', label: 'Hướng dẫn', short: 'Hướng dẫn', icon: BookOpen },
     ...(user.role === 'super_admin'
       ? [
           { key: 'users' as AdminTab, label: 'Tài khoản', short: 'Tài khoản', icon: Users, count: users.length },
@@ -1466,33 +1472,44 @@ export function AdminPage() {
                 </p>
               </div>
 
-              <div className="inline-flex rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-1 text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setAddMode('new')}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
-                    addMode === 'new'
-                      ? 'bg-[#111418] text-white'
-                      : 'text-[#5A6270] hover:text-[#111418]'
-                  }`}
+                  onClick={() => setGuideModalOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] transition hover:border-[#E94E24]/40 hover:bg-[#FFF1EC] hover:text-[#CC3D16]"
                 >
-                  Tạo giải mới
+                  <HelpCircle className="h-3.5 w-3.5 text-[#E94E24]" />
+                  <span>Hướng dẫn tạo giải</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={albums.length === 0}
-                  onClick={() => {
-                    setAddMode('existing');
-                    if (!targetAlbumId && albums[0]) setTargetAlbumId(String(albums[0].id));
-                  }}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 transition disabled:opacity-40 ${
-                    addMode === 'existing'
-                      ? 'bg-[#E94E24] text-white'
-                      : 'text-[#5A6270] hover:text-[#111418]'
-                  }`}
-                >
-                  Thêm vào giải đã có
-                </button>
+
+                <div className="inline-flex rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-1 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setAddMode('new')}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
+                      addMode === 'new'
+                        ? 'bg-[#111418] text-white'
+                        : 'text-[#5A6270] hover:text-[#111418]'
+                    }`}
+                  >
+                    Tạo giải mới
+                  </button>
+                  <button
+                    type="button"
+                    disabled={albums.length === 0}
+                    onClick={() => {
+                      setAddMode('existing');
+                      if (!targetAlbumId && albums[0]) setTargetAlbumId(String(albums[0].id));
+                    }}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 transition disabled:opacity-40 ${
+                      addMode === 'existing'
+                        ? 'bg-[#E94E24] text-white'
+                        : 'text-[#5A6270] hover:text-[#111418]'
+                    }`}
+                  >
+                    Thêm vào giải đã có
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2335,6 +2352,16 @@ export function AdminPage() {
         />
       )}
 
+      {/* ================= TAB: HƯỚNG DẪN NHIẾP ẢNH GIA ================= */}
+      {activeTab === 'guide' && (
+        <AdminGuideTab
+          onGoCreateAlbum={() => {
+            setAddMode('new');
+            setActiveTab('albums');
+          }}
+        />
+      )}
+
       {/* ================= TAB: ĐỔI MẬT KHẨU ================= */}
       {activeTab === 'password' && (
         <AdminPasswordTab
@@ -2451,11 +2478,13 @@ export function AdminPage() {
         >
           <div
             className={`grid h-16 ${
-              navItems.length === 5
-                ? 'grid-cols-5'
-                : navItems.length === 4
-                  ? 'grid-cols-4'
-                  : 'grid-cols-3'
+              navItems.length >= 6
+                ? 'grid-cols-6'
+                : navItems.length === 5
+                  ? 'grid-cols-5'
+                  : navItems.length === 4
+                    ? 'grid-cols-4'
+                    : 'grid-cols-3'
             }`}
           >
             {navItems.map((item) => {
@@ -2466,18 +2495,54 @@ export function AdminPage() {
                   key={item.key}
                   type="button"
                   onClick={() => setActiveTab(item.key)}
-                  className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-bold transition ${
                     active ? 'text-[#E94E24]' : 'text-[#5A6270]'
                   }`}
                 >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.short}</span>
+                  <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span className="max-w-full truncate px-0.5">{item.short}</span>
                 </button>
               );
             })}
           </div>
         </nav>
       </div>
+
+      {/* ================= MODAL: HƯỚNG DẪN TẠO GIẢI NHANH (KHÔNG MẤT FORM) ================= */}
+      {guideModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Hướng dẫn tạo giải cho nhiếp ảnh gia"
+          onClick={() => setGuideModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0D1014]/65 p-3 backdrop-blur-xs sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="my-auto flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E8E6DF] bg-[#F8F7F4] shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#E8E6DF] bg-white px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-[#E94E24]" />
+                <h2 className="text-sm font-extrabold text-[#111418] sm:text-base">
+                  Hướng dẫn tạo giải &amp; nạp ảnh (Nhiếp ảnh gia)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuideModalOpen(false)}
+                aria-label="Đóng hướng dẫn"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] bg-white text-[#5A6270] hover:bg-[#F8F7F4]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-4 sm:p-5">
+              <AdminGuideTab inModal={true} />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================= MODAL: CÀI ĐẶT GIẢI CHẠY (TÊN HIỂN THỊ, GHIM, CHẾ ĐỘ HIỂN THỊ) ================= */}
       {editingVisAlbum && (
