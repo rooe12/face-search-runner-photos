@@ -1265,75 +1265,97 @@ export function AdminPage() {
       },
     ];
 
+    const activeCount = switches.filter((sw) => appSettings[sw.key]).length;
+
     return (
       <section className="overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFDCD3] bg-[#FAF9F6] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2">
-            <Settings2 className="h-4 w-4 text-[#C93B14]" />
+            <Settings2 className="h-4 w-4 shrink-0 text-[#C93B14]" aria-hidden="true" />
             <h2 className="text-sm font-extrabold text-[#111418]">
               Cài đặt hệ thống (Feature Flags — Super Admin)
             </h2>
           </div>
-          <span className="text-[11px] font-semibold text-[#4B5360]">
-            Áp dụng ngay lập tức cho toàn web
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#097947]">
+              {activeCount}/{switches.length} đang bật
+            </span>
+            <span className="hidden text-[11px] font-medium text-[#4B5360] sm:inline">
+              • Áp dụng ngay cho toàn web
+            </span>
+          </div>
         </div>
 
-        <div className="divide-y divide-[#E6E3DA] px-4 sm:px-5">
+        <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 sm:p-5">
           {switches.map((sw) => {
             const Icon = sw.icon;
             const checked = appSettings[sw.key];
             return (
               <div
                 key={sw.key}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 transition-colors ${
+                  sw.danger && checked
+                    ? 'border-red-200 bg-red-50/50'
+                    : checked
+                      ? 'border-[#DFDCD3] bg-white'
+                      : 'border-[#DFDCD3] bg-[#FAF9F6]/70'
+                }`}
               >
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        sw.danger && checked ? 'text-red-600' : 'text-[#C93B14]'
-                      }`}
-                    />
-                    <h3 className="text-xs font-extrabold text-[#111418] sm:text-sm">
-                      {sw.title}
-                    </h3>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-2">
                     <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        checked
-                          ? sw.danger
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-[#E8F7F0] text-[#097947]'
-                          : 'bg-[#F1EFE9] text-[#4B5360]'
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                        sw.danger && checked
+                          ? 'bg-red-100 text-[#B91C1C]'
+                          : checked
+                            ? 'bg-[#E8F7F0] text-[#097947]'
+                            : 'bg-[#F2F0EA] text-[#4B5360]'
                       }`}
                     >
-                      {checked ? sw.onBadge : sw.offBadge}
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-extrabold leading-snug text-[#111418] sm:text-[13px]">
+                        {sw.title}
+                      </h3>
+                      <span
+                        className={`mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          checked
+                            ? sw.danger
+                              ? 'bg-red-100 text-[#B91C1C]'
+                              : 'bg-[#E8F7F0] text-[#097947]'
+                            : 'bg-[#F2F0EA] text-[#4B5360]'
+                        }`}
+                      >
+                        {checked ? sw.onBadge : sw.offBadge}
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#4B5360]">{sw.desc}</p>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={checked}
+                    aria-label={sw.title}
+                    disabled={!isSuperAdmin || settingsSaving}
+                    onClick={() => handleToggleSetting(sw.key)}
+                    className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+                      checked
+                        ? sw.danger
+                          ? 'bg-[#B91C1C]'
+                          : 'bg-[#097947]'
+                        : 'bg-[#C8C4B8]'
+                    } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        checked ? 'translate-x-5.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={checked}
-                  aria-label={sw.title}
-                  disabled={!isSuperAdmin || settingsSaving}
-                  onClick={() => handleToggleSetting(sw.key)}
-                  className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#E94E24]/40 disabled:cursor-not-allowed disabled:opacity-55 ${
-                    checked
-                      ? sw.danger
-                        ? 'bg-red-600'
-                        : 'bg-[#C93B14]'
-                      : 'bg-[#D5D2C9]'
-                  } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                      checked ? 'translate-x-7' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                <p className="text-xs leading-relaxed text-[#4B5360]">{sw.desc}</p>
               </div>
             );
           })}
@@ -1411,6 +1433,25 @@ export function AdminPage() {
         </div>
       )}
 
+      {user.role === 'super_admin' && appSettings.maintenance_mode && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#B91C1C]">
+          <div className="flex items-center gap-2">
+            <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>Chế độ bảo trì đang BẬT</strong> — Trang chủ đang tạm ẩn với VĐV.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={settingsSaving}
+            onClick={() => handleToggleSetting('maintenance_mode')}
+            className="cursor-pointer rounded-lg bg-[#B91C1C] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-red-800 disabled:opacity-60"
+          >
+            Tắt bảo trì ngay
+          </button>
+        </div>
+      )}
+
       {/* ================= TAB: TỔNG QUAN ================= */}
       {activeTab === 'overview' && (
         <div className="space-y-5">
@@ -1482,7 +1523,7 @@ export function AdminPage() {
             {user.role === 'super_admin' && (
               <section className="rounded-2xl border border-[#DFDCD3] bg-white p-5">
                 <h2 className="mb-3 text-sm font-extrabold text-[#111418]">Trạng thái hạ tầng</h2>
-                <div className="divide-y divide-[#E8E6DF] text-xs">
+                <div className="divide-y divide-[#E6E3DA] text-xs">
                   {[
                     { label: 'Cloudflare D1 (ADMIN_DB)', ok: capabilities.d1Ready },
                     { label: 'Modal.com Background Indexer', ok: capabilities.modalIndexerReady },
@@ -1517,7 +1558,7 @@ export function AdminPage() {
               {albums.length === 0 ? (
                 <p className="text-xs text-[#4B5360]">Chưa có giải chạy nào.</p>
               ) : (
-                <div className="divide-y divide-[#E8E6DF] text-xs">
+                <div className="divide-y divide-[#E6E3DA] text-xs">
                   {albums.slice(0, 4).map((a) => {
                     const photos = a.total_photos || a.indexed_photos || 0;
                     const faces = Math.max(a.pinecone_faces, a.indexed_faces);
@@ -1551,8 +1592,6 @@ export function AdminPage() {
       {/* ================= TAB: ALBUM & NHIỀU LINK GOOGLE DRIVE ================= */}
       {activeTab === 'albums' && (
         <div className="space-y-5">
-          {user.role === 'super_admin' && renderDisplaySettingsCard()}
-
           {/* Form nạp 1 hoặc nhiều link Drive (tạo giải mới hoặc ghép vào giải có sẵn) */}
           <section
             ref={formSectionRef}
