@@ -16,7 +16,7 @@ export function SearchStepper({ stage }: { stage: SearchStage }) {
     <div
       role="status"
       aria-live="polite"
-      className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-4"
+      className="rounded-2xl border border-[#DFDCD3] bg-white p-3.5 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-4"
     >
       <div className="grid grid-cols-3 gap-2">
         {STEPS.map((step, idx) => {
@@ -28,19 +28,19 @@ export function SearchStepper({ stage }: { stage: SearchStage }) {
               key={step.key}
               className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs transition ${
                 isCurrent
-                  ? 'bg-[#FFF1EC] font-bold text-[#CC3D16]'
+                  ? 'bg-[#FFF1EC] font-bold text-[#B8330F]'
                   : isDone
-                    ? 'bg-[#E8F7F0] font-semibold text-[#0D9459]'
-                    : 'bg-[#F8F7F4] font-medium text-[#5A6270]'
+                    ? 'bg-[#E8F7F0] font-semibold text-[#097947]'
+                    : 'bg-[#F8F7F4] font-medium text-[#4B5360]'
               }`}
             >
               <span
                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                   isCurrent
-                    ? 'bg-[#E94E24] text-white'
+                    ? 'bg-[#C93B14] text-white'
                     : isDone
-                      ? 'bg-[#0D9459] text-white'
-                      : 'bg-[#E8E6DF] text-[#5A6270]'
+                      ? 'bg-[#097947] text-white'
+                      : 'bg-[#E8E6DF] text-[#4B5360]'
                 }`}
               >
                 {isDone ? (

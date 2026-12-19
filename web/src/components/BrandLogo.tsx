@@ -33,7 +33,7 @@ export function BrandLogo({ subtitle, badge, size = 'md' }: BrandLogoProps) {
       <div className="min-w-0 leading-tight">
         <div className="flex items-center gap-1.5">
           <span className={`font-extrabold tracking-tight text-[#111418] ${titleSize}`}>
-            Run<span className="text-[#E94E24]">ROOE</span>
+            Run<span className="text-[#C93B14]">ROOE</span>
           </span>
           {badge && (
             <span className="rounded-md bg-[#111418] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -42,7 +42,7 @@ export function BrandLogo({ subtitle, badge, size = 'md' }: BrandLogoProps) {
           )}
         </div>
         {subtitle && (
-          <span className="block truncate text-[11px] font-medium text-[#5A6270]">
+          <span className="block truncate text-[11px] font-medium text-[#4B5360]">
             {subtitle}
           </span>
         )}

@@ -21,7 +21,7 @@ const TIER_META: Record<
   free: {
     label: 'FREE',
     quota: '3.000 ảnh • 30 ngày • QR Header',
-    badgeClass: 'bg-[#F1EFE9] text-[#5A6270]',
+    badgeClass: 'bg-[#F1EFE9] text-[#4B5360]',
   },
   pro: {
     label: 'PRO',
@@ -116,14 +116,14 @@ export function AdminUsersTab({
     <div className="space-y-5">
       {/* KPI Phân hạng NAG */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5">
-          <p className="text-[11px] font-bold uppercase text-[#5A6270]">Tổng tài khoản</p>
+        <div className="rounded-2xl border border-[#DFDCD3] bg-white p-3.5">
+          <p className="text-[11px] font-bold uppercase text-[#4B5360]">Tổng tài khoản</p>
           <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#111418]">{counts.total}</p>
         </div>
-        <div className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5">
-          <p className="text-[11px] font-bold uppercase text-[#5A6270]">Hạng Free</p>
+        <div className="rounded-2xl border border-[#DFDCD3] bg-white p-3.5">
+          <p className="text-[11px] font-bold uppercase text-[#4B5360]">Hạng Free</p>
           <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#111418]">{counts.free}</p>
-          <p className="text-[10px] text-[#5A6270]">3.000 ảnh • 30 ngày</p>
+          <p className="text-[10px] text-[#4B5360]">3.000 ảnh • 30 ngày</p>
         </div>
         <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5">
           <p className="text-[11px] font-bold uppercase text-blue-700">Hạng Pro</p>
@@ -138,13 +138,13 @@ export function AdminUsersTab({
       </div>
 
       {/* Form thêm tài khoản NAG / Admin */}
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
+      <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-base font-extrabold text-[#111418]">
               Thêm tài khoản Nhiếp ảnh gia / Admin
             </h1>
-            <p className="mt-0.5 text-xs text-[#5A6270]">
+            <p className="mt-0.5 text-xs text-[#4B5360]">
               Mỗi tài khoản tự động được cấp <code className="font-mono">api_key</code> riêng và áp
               dụng hạn mức theo hạng <strong>Free / Pro / Event</strong>.
             </p>
@@ -159,7 +159,7 @@ export function AdminUsersTab({
               value={newUsername}
               onChange={(e) => onNewUsernameChange(e.target.value)}
               placeholder="vd: tien_photo"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="sm:col-span-3">
@@ -170,7 +170,7 @@ export function AdminUsersTab({
               value={newDisplayName}
               onChange={(e) => onNewDisplayNameChange(e.target.value)}
               placeholder="vd: Trương Ngọc Tiến"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="sm:col-span-3">
@@ -181,7 +181,7 @@ export function AdminUsersTab({
               value={newEmail}
               onChange={(e) => onNewEmailChange(e.target.value)}
               placeholder="vd: nag@gmail.com"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="sm:col-span-3">
@@ -194,7 +194,7 @@ export function AdminUsersTab({
               value={newPassword}
               onChange={(e) => onNewPasswordChange(e.target.value)}
               placeholder=">= 8 ký tự"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="sm:col-span-3">
@@ -202,7 +202,7 @@ export function AdminUsersTab({
             <select
               value={newRole}
               onChange={(e) => onNewRoleChange(e.target.value as AdminRole)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             >
               <option value="photographer">Nhiếp ảnh gia</option>
               <option value="super_admin">Super Admin</option>
@@ -214,7 +214,7 @@ export function AdminUsersTab({
               value={newRole === 'super_admin' ? 'event' : newTier}
               disabled={newRole === 'super_admin'}
               onChange={(e) => onNewTierChange(e.target.value as PhotographerTier)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-sm font-semibold focus:border-[#E94E24] focus:bg-white focus:outline-none disabled:opacity-55"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-sm font-semibold focus:border-[#C93B14] focus:bg-white focus:outline-none disabled:opacity-55"
             >
               <option value="free">Free (3.000 ảnh)</option>
               <option value="pro">Pro (15.000 ảnh)</option>
@@ -227,7 +227,7 @@ export function AdminUsersTab({
               type="date"
               value={newExpiresAt}
               onChange={(e) => onNewExpiresAtChange(e.target.value)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-2 text-xs font-semibold focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-2.5 py-2 text-xs font-semibold focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="flex items-end sm:col-span-3">
@@ -262,7 +262,7 @@ export function AdminUsersTab({
               className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition ${
                 tierFilter === tab.key
                   ? 'bg-[#111418] text-white'
-                  : 'border border-[#E8E6DF] bg-white text-[#5A6270] hover:text-[#111418]'
+                  : 'border border-[#DFDCD3] bg-white text-[#4B5360] hover:text-[#111418]'
               }`}
             >
               {tab.label}
@@ -271,21 +271,21 @@ export function AdminUsersTab({
         </div>
 
         <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#4B5360]" />
           <input
             type="text"
             value={userQuery}
             onChange={(e) => onUserQueryChange(e.target.value)}
             placeholder="Tìm tên đăng nhập, họ tên hoặc email..."
-            className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
+            className="w-full rounded-xl border border-[#DFDCD3] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#C93B14] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Bảng danh sách tài khoản Desktop */}
-      <div className="hidden overflow-x-auto rounded-2xl border border-[#E8E6DF] bg-white lg:block">
+      <div className="hidden overflow-x-auto rounded-2xl border border-[#DFDCD3] bg-white lg:block">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] uppercase text-[#5A6270]">
+          <thead className="border-b border-[#DFDCD3] bg-[#FAF9F6] text-[11px] uppercase text-[#4B5360]">
             <tr>
               <th className="px-4 py-3 font-bold">Tài khoản</th>
               <th className="px-4 py-3 font-bold">Vai trò &amp; Hạng NAG</th>
@@ -295,7 +295,7 @@ export function AdminUsersTab({
               <th className="px-4 py-3 text-right font-bold">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#EFECE4]">
+          <tbody className="divide-y divide-[#E6E3DA]">
             {displayedUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
               const tier: PhotographerTier = u.role === 'super_admin' ? 'event' : u.tier || 'free';
@@ -306,20 +306,20 @@ export function AdminUsersTab({
                     <p className="font-extrabold text-[#111418]">
                       {u.display_name}
                       {isSelf && (
-                        <span className="ml-1.5 rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#CC3D16]">
+                        <span className="ml-1.5 rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[10px] font-bold text-[#B8330F]">
                           Bạn
                         </span>
                       )}
                     </p>
-                    <p className="font-mono text-[11px] text-[#5A6270]">
+                    <p className="font-mono text-[11px] text-[#4B5360]">
                       #{u.id} • @{u.username}
                     </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#5A6270]">
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#4B5360]">
                       <Mail className="h-3 w-3 shrink-0" />
                       {u.email ? (
                         <span className="truncate max-w-[180px]">{u.email}</span>
                       ) : (
-                        <span className="italic text-[#8A92A0]">Chưa gắn email</span>
+                        <span className="italic text-[#4B5360]">Chưa gắn email</span>
                       )}
                     </p>
                   </td>
@@ -338,14 +338,14 @@ export function AdminUsersTab({
                             onChange={(e) =>
                               onChangeTier(u, e.target.value as PhotographerTier)
                             }
-                            className={`cursor-pointer rounded-lg border border-[#E8E6DF] px-2 py-1 text-[11px] font-extrabold focus:border-[#E94E24] focus:outline-none ${meta.badgeClass}`}
+                            className={`cursor-pointer rounded-lg border border-[#DFDCD3] px-2 py-1 text-[11px] font-extrabold focus:border-[#C93B14] focus:outline-none ${meta.badgeClass}`}
                           >
                             <option value="free">FREE</option>
                             <option value="pro">PRO</option>
                             <option value="event">EVENT</option>
                           </select>
                         </div>
-                        <p className="text-[10px] text-[#5A6270]">{meta.quota}</p>
+                        <p className="text-[10px] text-[#4B5360]">{meta.quota}</p>
                       </div>
                     )}
                   </td>
@@ -353,7 +353,7 @@ export function AdminUsersTab({
                     <div className="space-y-1">
                       {u.api_key && (
                         <div className="flex items-center gap-1">
-                          <Key className="h-3 w-3 shrink-0 text-[#5A6270]" />
+                          <Key className="h-3 w-3 shrink-0 text-[#4B5360]" />
                           <code className="max-w-[130px] truncate rounded bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] text-[#111418]">
                             {u.api_key}
                           </code>
@@ -361,7 +361,7 @@ export function AdminUsersTab({
                             type="button"
                             onClick={() => onCopyApiKey(u.api_key!)}
                             title="Sao chép API Key"
-                            className="cursor-pointer rounded p-1 text-[#5A6270] hover:bg-[#F1EFE9] hover:text-[#111418]"
+                            className="cursor-pointer rounded p-1 text-[#4B5360] hover:bg-[#F1EFE9] hover:text-[#111418]"
                           >
                             <Copy className="h-3 w-3" />
                           </button>
@@ -369,7 +369,7 @@ export function AdminUsersTab({
                             type="button"
                             onClick={() => onRegenerateApiKey(u)}
                             title="Tạo lại API Key mới"
-                            className="cursor-pointer rounded p-1 text-[#5A6270] hover:bg-[#F1EFE9] hover:text-[#E94E24]"
+                            className="cursor-pointer rounded p-1 text-[#4B5360] hover:bg-[#F1EFE9] hover:text-[#C93B14]"
                           >
                             <RefreshCw className="h-3 w-3" />
                           </button>
@@ -377,13 +377,13 @@ export function AdminUsersTab({
                       )}
                       {u.role !== 'super_admin' && (
                         <div className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3 shrink-0 text-[#5A6270]" />
+                          <Calendar className="h-3 w-3 shrink-0 text-[#4B5360]" />
                           <input
                             type="date"
                             aria-label={`Hạn dùng của ${u.username}`}
                             value={u.expires_at || ''}
                             onChange={(e) => onChangeExpiry(u, e.target.value)}
-                            className="rounded border border-[#E8E6DF] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#111418]"
+                            className="rounded border border-[#DFDCD3] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#111418]"
                           />
                         </div>
                       )}
@@ -391,7 +391,7 @@ export function AdminUsersTab({
                   </td>
                   <td className="px-4 py-3 tabular-nums">
                     <p className="font-bold text-[#111418]">{u.albums_count ?? 0} giải</p>
-                    <p className="text-[10px] text-[#5A6270]">
+                    <p className="text-[10px] text-[#4B5360]">
                       {(u.total_photos ?? 0).toLocaleString('vi-VN')} ảnh
                     </p>
                   </td>
@@ -399,7 +399,7 @@ export function AdminUsersTab({
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                         u.is_active === 1
-                          ? 'bg-[#E8F7F0] text-[#0D9459]'
+                          ? 'bg-[#E8F7F0] text-[#097947]'
                           : 'bg-red-50 text-red-700'
                       }`}
                     >
@@ -411,14 +411,14 @@ export function AdminUsersTab({
                       <button
                         type="button"
                         onClick={() => onEditEmail(u)}
-                        className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
+                        className="cursor-pointer rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
                       >
                         Email
                       </button>
                       <button
                         type="button"
                         onClick={() => onResetPassword(u)}
-                        className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
+                        className="cursor-pointer rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
                       >
                         Đổi MK
                       </button>
@@ -427,7 +427,7 @@ export function AdminUsersTab({
                           <button
                             type="button"
                             onClick={() => onToggleActive(u)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-bold hover:bg-[#F1EFE9]"
                           >
                             {u.is_active === 1 ? (
                               <>
@@ -464,26 +464,26 @@ export function AdminUsersTab({
           const tier: PhotographerTier = u.role === 'super_admin' ? 'event' : u.tier || 'free';
           const meta = TIER_META[tier];
           return (
-            <div key={u.id} className="rounded-2xl border border-[#E8E6DF] bg-white p-4 space-y-2.5">
+            <div key={u.id} className="rounded-2xl border border-[#DFDCD3] bg-white p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-sm font-extrabold text-[#111418]">{u.display_name}</p>
-                  <p className="font-mono text-xs text-[#5A6270]">
+                  <p className="font-mono text-xs text-[#4B5360]">
                     #{u.id} • @{u.username} • {u.albums_count ?? 0} giải •{' '}
                     {(u.total_photos ?? 0).toLocaleString('vi-VN')} ảnh
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#5A6270]">
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#4B5360]">
                     <Mail className="h-3 w-3 shrink-0" />
                     {u.email ? (
                       <span className="truncate">{u.email}</span>
                     ) : (
-                      <span className="italic text-[#8A92A0]">Chưa gắn email</span>
+                      <span className="italic text-[#4B5360]">Chưa gắn email</span>
                     )}
                   </p>
                 </div>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    u.is_active === 1 ? 'bg-[#E8F7F0] text-[#0D9459]' : 'bg-red-50 text-red-700'
+                    u.is_active === 1 ? 'bg-[#E8F7F0] text-[#097947]' : 'bg-red-50 text-red-700'
                   }`}
                 >
                   {u.is_active === 1 ? 'Hoạt động' : 'Đã khóa'}
@@ -491,13 +491,13 @@ export function AdminUsersTab({
               </div>
 
               {u.role !== 'super_admin' && (
-                <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5">
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-2.5">
                   <div>
-                    <p className="mb-1 text-[10px] font-bold uppercase text-[#5A6270]">Hạng NAG</p>
+                    <p className="mb-1 text-[10px] font-bold uppercase text-[#4B5360]">Hạng NAG</p>
                     <select
                       value={tier}
                       onChange={(e) => onChangeTier(u, e.target.value as PhotographerTier)}
-                      className={`w-full rounded-lg border border-[#E8E6DF] px-2 py-1 text-xs font-extrabold ${meta.badgeClass}`}
+                      className={`w-full rounded-lg border border-[#DFDCD3] px-2 py-1 text-xs font-extrabold ${meta.badgeClass}`}
                     >
                       <option value="free">FREE</option>
                       <option value="pro">PRO</option>
@@ -505,12 +505,12 @@ export function AdminUsersTab({
                     </select>
                   </div>
                   <div>
-                    <p className="mb-1 text-[10px] font-bold uppercase text-[#5A6270]">Hạn dùng</p>
+                    <p className="mb-1 text-[10px] font-bold uppercase text-[#4B5360]">Hạn dùng</p>
                     <input
                       type="date"
                       value={u.expires_at || ''}
                       onChange={(e) => onChangeExpiry(u, e.target.value)}
-                      className="w-full rounded-lg border border-[#E8E6DF] bg-white px-2 py-1 text-xs font-semibold"
+                      className="w-full rounded-lg border border-[#DFDCD3] bg-white px-2 py-1 text-xs font-semibold"
                     />
                   </div>
                 </div>
@@ -518,22 +518,22 @@ export function AdminUsersTab({
 
               {u.api_key && (
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FAF9F6] px-2.5 py-1.5 text-[11px]">
-                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-[#5A6270]">
-                    <Sparkles className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-[#4B5360]">
+                    <Sparkles className="h-3 w-3 shrink-0 text-[#C93B14]" />
                     <span className="truncate">{u.api_key}</span>
                   </span>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onCopyApiKey(u.api_key!)}
-                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#111418] border border-[#E8E6DF]"
+                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#111418] border border-[#DFDCD3]"
                     >
                       Copy
                     </button>
                     <button
                       type="button"
                       onClick={() => onRegenerateApiKey(u)}
-                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#E94E24] border border-[#E8E6DF]"
+                      className="cursor-pointer rounded bg-white px-2 py-1 text-[10px] font-bold text-[#C93B14] border border-[#DFDCD3]"
                     >
                       Đổi
                     </button>
@@ -545,14 +545,14 @@ export function AdminUsersTab({
                 <button
                   type="button"
                   onClick={() => onEditEmail(u)}
-                  className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
+                  className="cursor-pointer rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
                 >
                   Sửa email
                 </button>
                 <button
                   type="button"
                   onClick={() => onResetPassword(u)}
-                  className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
+                  className="cursor-pointer rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
                 >
                   Đổi mật khẩu
                 </button>
@@ -561,7 +561,7 @@ export function AdminUsersTab({
                     <button
                       type="button"
                       onClick={() => onToggleActive(u)}
-                      className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
+                      className="cursor-pointer rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold"
                     >
                       {u.is_active === 1 ? 'Khóa' : 'Mở khóa'}
                     </button>

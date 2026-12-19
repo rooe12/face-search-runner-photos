@@ -153,14 +153,14 @@ export function AdminAuthView({
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F8F7F4] text-[#111418]">
-      <header className="border-b border-[#E8E6DF] bg-white/90 backdrop-blur-md">
+      <header className="border-b border-[#DFDCD3] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <a href="/" className="focus:outline-none">
             <BrandLogo size="sm" badge="Admin" />
           </a>
           <a
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] hover:bg-[#F1EFE9]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] hover:bg-[#F1EFE9]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Trang tìm ảnh</span>
@@ -185,13 +185,13 @@ export function AdminAuthView({
             </div>
           </div>
         ) : mode === 'forgot' && !needsBootstrap ? (
-          <div className="w-full max-w-md rounded-2xl border border-[#E8E6DF] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
+          <div className="w-full max-w-md rounded-2xl border border-[#DFDCD3] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
             <div className="mb-5 space-y-1">
-              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
                 <Mail className="h-5 w-5" />
               </div>
               <h1 className="text-xl font-extrabold text-[#111418]">Quên mật khẩu</h1>
-              <p className="text-xs leading-relaxed text-[#5A6270]">
+              <p className="text-xs leading-relaxed text-[#4B5360]">
                 Nhập địa chỉ email đã liên kết với tài khoản quản trị hoặc nhiếp ảnh gia. Hệ thống
                 sẽ gửi đường dẫn đặt lại mật khẩu (hiệu lực 15 phút).
               </p>
@@ -223,14 +223,14 @@ export function AdminAuthView({
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
                   placeholder="vd: nag@gmail.com"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={forgotSubmitting}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#CC3D16] disabled:opacity-60"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#B8330F] disabled:opacity-60"
               >
                 {forgotSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Gửi link đặt lại mật khẩu</span>
@@ -241,7 +241,7 @@ export function AdminAuthView({
               <button
                 type="button"
                 onClick={switchToLogin}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[#5A6270] hover:text-[#111418]"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[#4B5360] hover:text-[#111418]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Quay lại đăng nhập</span>
@@ -249,13 +249,13 @@ export function AdminAuthView({
             </div>
           </div>
         ) : mode === 'reset' && !needsBootstrap ? (
-          <div className="w-full max-w-md rounded-2xl border border-[#E8E6DF] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
+          <div className="w-full max-w-md rounded-2xl border border-[#DFDCD3] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
             <div className="mb-5 space-y-1">
-              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
                 <KeyRound className="h-5 w-5" />
               </div>
               <h1 className="text-xl font-extrabold text-[#111418]">Đặt lại mật khẩu mới</h1>
-              <p className="text-xs leading-relaxed text-[#5A6270]">
+              <p className="text-xs leading-relaxed text-[#4B5360]">
                 Nhập mật khẩu mới cho tài khoản RunROOE Admin của bạn (tối thiểu 8 ký tự).
               </p>
             </div>
@@ -281,7 +281,7 @@ export function AdminAuthView({
                   value={resetPwd}
                   onChange={(e) => setResetPwd(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -298,14 +298,14 @@ export function AdminAuthView({
                   value={resetConfirmPwd}
                   onChange={(e) => setResetConfirmPwd(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={resetSubmitting}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#CC3D16] disabled:opacity-60"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#B8330F] disabled:opacity-60"
               >
                 {resetSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Lưu mật khẩu mới</span>
@@ -316,7 +316,7 @@ export function AdminAuthView({
               <button
                 type="button"
                 onClick={switchToLogin}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[#5A6270] hover:text-[#111418]"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[#4B5360] hover:text-[#111418]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Quay lại đăng nhập</span>
@@ -324,15 +324,15 @@ export function AdminAuthView({
             </div>
           </div>
         ) : (
-          <div className="w-full max-w-md rounded-2xl border border-[#E8E6DF] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
+          <div className="w-full max-w-md rounded-2xl border border-[#DFDCD3] bg-white p-6 shadow-[0_8px_30px_rgba(17,20,24,0.06)]">
             <div className="mb-5 space-y-1">
-              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+              <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
                 <Shield className="h-5 w-5" />
               </div>
               <h1 className="text-xl font-extrabold text-[#111418]">
                 {needsBootstrap ? 'Khởi tạo Super Admin đầu tiên' : 'Đăng nhập RunROOE Admin'}
               </h1>
-              <p className="text-xs leading-relaxed text-[#5A6270]">
+              <p className="text-xs leading-relaxed text-[#4B5360]">
                 {needsBootstrap
                   ? 'Tạo tài khoản quản trị cấp cao đầu tiên để quản lý link Google Drive và đội ngũ nhiếp ảnh gia.'
                   : 'Đăng nhập bằng Email hoặc Tên đăng nhập đã được cấp.'}
@@ -365,7 +365,7 @@ export function AdminAuthView({
                   value={authUsername}
                   onChange={(e) => onUsernameChange(e.target.value)}
                   placeholder={needsBootstrap ? 'vd: admin' : 'vd: admin hoặc email@domain.com'}
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -380,7 +380,7 @@ export function AdminAuthView({
                     value={authDisplayName}
                     onChange={(e) => onDisplayNameChange(e.target.value)}
                     placeholder="vd: Quản trị viên ROOE"
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -400,7 +400,7 @@ export function AdminAuthView({
                         setForgotEmail(authUsername.includes('@') ? authUsername.trim() : '');
                         setMode('forgot');
                       }}
-                      className="cursor-pointer text-[11px] font-bold text-[#E94E24] hover:underline"
+                      className="cursor-pointer text-[11px] font-bold text-[#C93B14] hover:underline"
                     >
                       Quên mật khẩu?
                     </button>
@@ -415,14 +415,14 @@ export function AdminAuthView({
                   value={authPassword}
                   onChange={(e) => onPasswordChange(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#CC3D16] disabled:opacity-60"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#B8330F] disabled:opacity-60"
               >
                 {authSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{needsBootstrap ? 'Tạo Super Admin & Đăng nhập' : 'Đăng nhập'}</span>

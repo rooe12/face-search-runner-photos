@@ -51,10 +51,10 @@ export function SelfieUploader({
       onDrop={handleDrop}
       className={`rounded-2xl border transition-colors ${
         isDragging
-          ? 'border-[#E94E24] bg-[#FFF1EC]/60'
+          ? 'border-[#C93B14] bg-[#FFF1EC]/60'
           : compact
-            ? 'border-[#E8E6DF] bg-[#FAF9F6]'
-            : 'border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.05)]'
+            ? 'border-[#DFDCD3] bg-[#FAF9F6]'
+            : 'border-[#DFDCD3] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.05)]'
       } ${compact ? 'p-3.5' : 'p-4 sm:p-5'}`}
     >
       <input
@@ -82,7 +82,7 @@ export function SelfieUploader({
               <h1 className="text-xl font-extrabold tracking-tight text-[#111418] sm:text-2xl">
                 Tìm ảnh chạy bộ theo khuôn mặt
               </h1>
-              <p className="text-xs leading-relaxed text-[#5A6270] sm:text-sm">
+              <p className="text-xs leading-relaxed text-[#4B5360] sm:text-sm">
                 Chụp 1 tấm selfie rõ mặt để RunROOE lọc ngay ảnh của bạn và tải bản gốc miễn phí.
               </p>
             </div>
@@ -90,10 +90,10 @@ export function SelfieUploader({
 
           {compact && (
             <div className="space-y-0.5">
-              <p className="text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#4B5360]">
                 Ảnh khuôn mặt
               </p>
-              <p className="text-xs text-[#5A6270]">
+              <p className="text-xs text-[#4B5360]">
                 Chụp selfie hoặc kéo thả ảnh chân dung vào đây
               </p>
             </div>
@@ -104,7 +104,7 @@ export function SelfieUploader({
               type="button"
               disabled={isSearching}
               onClick={() => cameraInputRef.current?.click()}
-              className="flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#CC3D16] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-4 py-3 text-sm font-bold text-white shadow-[0_5px_16px_rgba(233,78,36,0.28)] transition hover:bg-[#B8330F] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Camera className="h-4 w-4 shrink-0" />
               <span>Chụp Selfie / Chọn ảnh mặt</span>
@@ -114,22 +114,22 @@ export function SelfieUploader({
               type="button"
               disabled={isSearching}
               onClick={() => galleryInputRef.current?.click()}
-              className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111418] transition hover:bg-[#F1EFE9] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#DFDCD3] bg-white px-3.5 py-2.5 text-xs font-bold text-[#111418] transition hover:bg-[#F1EFE9] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <ImagePlus className="h-4 w-4 shrink-0 text-[#5A6270]" />
+              <ImagePlus className="h-4 w-4 shrink-0 text-[#4B5360]" />
               <span>Chọn từ thư viện</span>
             </button>
           </div>
 
-          <p className="flex items-center gap-1.5 text-[11px] text-[#5A6270]">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+          <p className="flex items-center gap-1.5 text-[11px] text-[#4B5360]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#097947]" />
             <span>Không cần đăng nhập • Ảnh selfie không bị lưu trữ</span>
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#E8E6DF] bg-[#F8F7F4]">
+            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#DFDCD3] bg-[#F8F7F4]">
               <img
                 src={selfie.previewUrl}
                 alt="Ảnh selfie tìm kiếm"
@@ -146,7 +146,7 @@ export function SelfieUploader({
               <p className="truncate text-xs font-extrabold text-[#111418]">
                 {isSearching ? 'Đang quét khuôn mặt...' : 'Ảnh khuôn mặt đang tìm'}
               </p>
-              <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
+              <p className="mt-0.5 text-[11px] tabular-nums text-[#4B5360]">
                 Đã nén: {formatBytes(selfie.compressedBytes)}
                 {selfie.originalBytes > selfie.compressedBytes
                   ? ` (gốc ${formatBytes(selfie.originalBytes)})`
@@ -159,7 +159,7 @@ export function SelfieUploader({
               disabled={isSearching}
               onClick={onClear}
               aria-label="Xóa ảnh selfie"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] bg-white text-[#5A6270] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#DFDCD3] bg-white text-[#4B5360] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -170,7 +170,7 @@ export function SelfieUploader({
               type="button"
               disabled={isSearching}
               onClick={onRetrySearch}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#E94E24] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#CC3D16] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#C93B14] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#B8330F] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isSearching ? 'animate-spin' : ''}`} />
               <span>Tìm lại</span>
@@ -180,9 +180,9 @@ export function SelfieUploader({
               type="button"
               disabled={isSearching}
               onClick={() => cameraInputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-2 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-60"
             >
-              <Camera className="h-3.5 w-3.5 text-[#5A6270]" />
+              <Camera className="h-3.5 w-3.5 text-[#4B5360]" />
               <span>Chụp lại</span>
             </button>
 
@@ -190,9 +190,9 @@ export function SelfieUploader({
               type="button"
               disabled={isSearching}
               onClick={() => galleryInputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-2 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-60"
             >
-              <ImagePlus className="h-3.5 w-3.5 text-[#5A6270]" />
+              <ImagePlus className="h-3.5 w-3.5 text-[#4B5360]" />
               <span>Đổi ảnh</span>
             </button>
           </div>

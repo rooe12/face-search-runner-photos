@@ -66,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               ? 'border-emerald-200 bg-white text-[#111418]'
               : t.kind === 'error'
                 ? 'border-red-200 bg-white text-[#111418]'
-                : 'border-[#E8E6DF] bg-white text-[#111418]';
+                : 'border-[#DFDCD3] bg-white text-[#111418]';
 
           return (
             <div
@@ -74,20 +74,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={`animate-toast-in pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs font-medium shadow-[0_10px_28px_rgba(17,20,24,0.12)] ${styles}`}
             >
               {t.kind === 'success' && (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9459]" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#097947]" />
               )}
               {t.kind === 'error' && (
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               )}
               {t.kind === 'info' && (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#E94E24]" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#C93B14]" />
               )}
               <p className="flex-1 leading-relaxed">{t.message}</p>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label="Đóng thông báo"
-                className="cursor-pointer rounded-md p-0.5 text-[#5A6270] hover:bg-[#F1EFE9] hover:text-[#111418]"
+                className="cursor-pointer rounded-md p-0.5 text-[#4B5360] hover:bg-[#F1EFE9] hover:text-[#111418]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

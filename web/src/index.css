@@ -1,17 +1,49 @@
 @import "tailwindcss";
 
 @theme {
+  /* Typography */
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Canvas & Surfaces (Warm Neutral — Outdoor Sunlight & Photo-First) */
+  --color-canvas: #F8F7F4;
   --color-surface: #F8F7F4;
   --color-card: #FFFFFF;
+  --color-surface-subtle: #F2F0EA;
+  --color-line: #DFDCD3;
+  --color-border: #DFDCD3;
+  --color-border-strong: #C8C4B8;
+
+  /* Typography Ink (WCAG AAA >= 7:1 on light canvas) */
   --color-ink: #111418;
-  --color-muted: #5A6270;
-  --color-line: #E8E6DF;
-  --color-track: #E94E24;
-  --color-track-dark: #CC3D16;
+  --color-muted: #4B5360;
+  --color-ink-secondary: #4B5360;
+  --color-ink-inverse: #FFFFFF;
+
+  /* Brand & Action — Track Orange (WCAG AA >= 5.1:1 for white-text CTAs) */
+  --color-brand-cta: #C93B14;
+  --color-brand-cta-hover: #B8330F;
+  --color-brand-accent: #E94E24;
+  --color-brand-soft: #FFF1EC;
+  --color-track: #C93B14;
+  --color-track-dark: #B8330F;
   --color-track-soft: #FFF1EC;
-  --color-finish: #0D9459;
+
+  /* Semantic Status (WCAG AA >= 4.8:1) */
+  --color-finish: #097947;
   --color-finish-soft: #E8F7F0;
+  --color-success: #097947;
+  --color-success-soft: #E8F7F0;
+  --color-warning: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEF2F2;
+  --color-info: #1D4ED8;
+  --color-info-soft: #EFF6FF;
+
+  /* Lightbox Pure Dark */
+  --color-lightbox: #0D1014;
+  --color-lightbox-bar: #161B22;
 }
 
 @layer base {
@@ -22,9 +54,44 @@
   }
 
   body {
-    background-color: var(--color-surface);
+    background-color: var(--color-canvas);
     color: var(--color-ink);
     min-height: 100dvh;
+  }
+
+  /* Loại bỏ độ trễ tap 300ms trên mobile */
+  button,
+  a,
+  [role="button"],
+  select,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /* Chống cuộn nền & pull-to-refresh nhầm khi mở modal / lightbox */
+  [role="dialog"] {
+    overscroll-behavior: contain;
+  }
+
+  /* Vòng focus bàn phím rõ nét chuẩn WCAG (chỉ hiện khi dùng bàn phím) */
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [role="switch"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-brand-cta);
+    outline-offset: 2px;
+  }
+
+  /* Chống iOS Safari tự động zoom khi chạm vào ô nhập liệu trên mobile */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 }
 
@@ -34,35 +101,35 @@ input[type="range"].threshold-slider {
   appearance: none;
   height: 6px;
   border-radius: 9999px;
-  background: #E8E6DF;
+  background: #DFDCD3;
   outline: none;
 }
 
 input[type="range"].threshold-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
-  background: #E94E24;
+  background: #C93B14;
   border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.22);
+  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.24);
   cursor: pointer;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 input[type="range"].threshold-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  background: #CC3D16;
+  background: #B8330F;
+  box-shadow: 0 2px 8px rgba(17, 20, 24, 0.34);
 }
 
 input[type="range"].threshold-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
-  background: #E94E24;
+  background: #C93B14;
   border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.22);
+  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.24);
   cursor: pointer;
 }
 
@@ -93,7 +160,19 @@ input[type="range"].threshold-slider::-moz-range-thumb {
 }
 
 .animate-toast-in {
-  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: toast-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Tôn trọng cài đặt Giảm chuyển động của hệ điều hành */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .skeleton-shimmer,
+  .animate-toast-in {
+    animation: none;
+  }
 }
 
 /* Hide scrollbars cleanly for horizontal pills */

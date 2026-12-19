@@ -249,7 +249,7 @@ export function LightboxModal({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-300">
             {item.album_name && (
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                <Trophy className="h-3.5 w-3.5 text-[#C93B14]" />
                 {item.album_name}
               </span>
             )}
@@ -279,7 +279,7 @@ export function LightboxModal({
                 type="button"
                 disabled={downloading}
                 onClick={handleWatermarkedDownload}
-                className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#CC3D16] disabled:cursor-wait disabled:opacity-65 sm:flex-none"
+                className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#B8330F] disabled:cursor-wait disabled:opacity-65 sm:flex-none"
               >
                 {downloading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -296,7 +296,7 @@ export function LightboxModal({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => onAfterDownload?.(item)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#CC3D16] sm:flex-none"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#B8330F] sm:flex-none"
                 >
                   <Download className="h-4 w-4" />
                   <span>Tải ảnh gốc</span>

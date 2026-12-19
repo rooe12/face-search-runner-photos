@@ -1030,8 +1030,8 @@ export function AdminPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F4] text-sm text-[#5A6270]">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#E94E24]" />
+      <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F4] text-sm text-[#4B5360]">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#C93B14]" />
         Đang tải trang quản trị RunROOE...
       </div>
     );
@@ -1080,12 +1080,12 @@ export function AdminPage() {
     const sources = alb.sources || [];
     if (sources.length === 0) {
       return (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D8D5CC] bg-[#FAF9F6] px-3.5 py-3 text-xs text-[#5A6270]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D8D5CC] bg-[#FAF9F6] px-3.5 py-3 text-xs text-[#4B5360]">
           <span>Giải chạy này được đồng bộ từ Pinecone và chưa gắn link Google Drive nào.</span>
           <button
             type="button"
             onClick={() => handleOpenAddLinksForAlbum(alb)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#E94E24] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#CC3D16]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#C93B14] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#B8330F]"
           >
             <Plus className="h-3 w-3" />
             Gắn link Drive ngay
@@ -1106,18 +1106,18 @@ export function AdminPage() {
           return (
             <div
               key={src.id}
-              className="flex flex-col gap-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2.5 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
                   <span className="truncate text-xs font-extrabold text-[#111418]">
                     {src.source_label || src.drive_folder_id}
                   </span>
                   <StatusBadge status={src.status} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-[#4B5360]">
                   <span>{src.indexed_faces.toLocaleString('vi-VN')} mặt</span>
                   {src.total_photos > 0 && (
                     <span>
@@ -1130,7 +1130,7 @@ export function AdminPage() {
                 {(src.status === 'indexing' || src.status === 'queued') && (
                   <div className="mt-1 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#E8E6DF]">
                     <div
-                      className="h-full rounded-full bg-[#E94E24] transition-all"
+                      className="h-full rounded-full bg-[#C93B14] transition-all"
                       style={{ width: `${Math.max(8, spct)}%` }}
                     />
                   </div>
@@ -1146,9 +1146,9 @@ export function AdminPage() {
                   href={src.drive_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
                 >
-                  <ExternalLink className="h-3 w-3 text-[#5A6270]" />
+                  <ExternalLink className="h-3 w-3 text-[#4B5360]" />
                   Drive
                 </a>
 
@@ -1161,7 +1161,7 @@ export function AdminPage() {
                       type="button"
                       disabled={isSrcBusy}
                       onClick={() => handleResyncAlbum(alb, src)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#CC3D16] disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111418] hover:bg-[#FFF1EC] hover:text-[#B8330F] disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3 w-3 ${isSrcBusy ? 'animate-spin' : ''}`} />
                       Quét lại
@@ -1266,20 +1266,20 @@ export function AdminPage() {
     ];
 
     return (
-      <section className="overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E6DF] bg-[#FAF9F6] px-4 py-3 sm:px-5">
+      <section className="overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFDCD3] bg-[#FAF9F6] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2">
-            <Settings2 className="h-4 w-4 text-[#E94E24]" />
+            <Settings2 className="h-4 w-4 text-[#C93B14]" />
             <h2 className="text-sm font-extrabold text-[#111418]">
               Cài đặt hệ thống (Feature Flags — Super Admin)
             </h2>
           </div>
-          <span className="text-[11px] font-semibold text-[#5A6270]">
+          <span className="text-[11px] font-semibold text-[#4B5360]">
             Áp dụng ngay lập tức cho toàn web
           </span>
         </div>
 
-        <div className="divide-y divide-[#EFECE4] px-4 sm:px-5">
+        <div className="divide-y divide-[#E6E3DA] px-4 sm:px-5">
           {switches.map((sw) => {
             const Icon = sw.icon;
             const checked = appSettings[sw.key];
@@ -1292,7 +1292,7 @@ export function AdminPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
-                        sw.danger && checked ? 'text-red-600' : 'text-[#E94E24]'
+                        sw.danger && checked ? 'text-red-600' : 'text-[#C93B14]'
                       }`}
                     />
                     <h3 className="text-xs font-extrabold text-[#111418] sm:text-sm">
@@ -1303,14 +1303,14 @@ export function AdminPage() {
                         checked
                           ? sw.danger
                             ? 'bg-red-100 text-red-700'
-                            : 'bg-[#E8F7F0] text-[#0D9459]'
-                          : 'bg-[#F1EFE9] text-[#5A6270]'
+                            : 'bg-[#E8F7F0] text-[#097947]'
+                          : 'bg-[#F1EFE9] text-[#4B5360]'
                       }`}
                     >
                       {checked ? sw.onBadge : sw.offBadge}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#5A6270]">{sw.desc}</p>
+                  <p className="text-xs leading-relaxed text-[#4B5360]">{sw.desc}</p>
                 </div>
 
                 <button
@@ -1324,7 +1324,7 @@ export function AdminPage() {
                     checked
                       ? sw.danger
                         ? 'bg-red-600'
-                        : 'bg-[#E94E24]'
+                        : 'bg-[#C93B14]'
                       : 'bg-[#D5D2C9]'
                   } ${isSuperAdmin ? 'cursor-pointer' : ''}`}
                 >
@@ -1350,21 +1350,21 @@ export function AdminPage() {
     const totalBibs = pineconeQuota?.total_bibs ?? 0;
 
     const barColor =
-      pct >= 90 ? 'bg-red-600' : pct >= 70 ? 'bg-amber-500' : 'bg-[#0D9459]';
+      pct >= 90 ? 'bg-red-600' : pct >= 70 ? 'bg-amber-500' : 'bg-[#097947]';
     const badgeClass =
       pct >= 90
         ? 'bg-red-100 text-red-700'
         : pct >= 70
           ? 'bg-amber-100 text-amber-900'
-          : 'bg-[#E8F7F0] text-[#0D9459]';
+          : 'bg-[#E8F7F0] text-[#097947]';
     const statusText =
       pct >= 90 ? 'Sắp đầy — nên dọn giải cũ' : pct >= 70 ? 'Đã dùng khá nhiều' : 'Rất rộng rãi (0đ)';
 
     return (
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
+      <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-[#E94E24]" />
+            <Database className="h-4 w-4 text-[#C93B14]" />
             <h2 className="text-sm font-extrabold text-[#111418]">
               Đồng hồ hạn mức Pinecone Free (2 GB)
             </h2>
@@ -1381,14 +1381,14 @@ export function AdminPage() {
           />
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6270]">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5360]">
           <span className="tabular-nums">
             Đã dùng:{' '}
             <strong className="text-[#111418]">{totalVectors.toLocaleString('vi-VN')}</strong> / ~
             {capacity.toLocaleString('vi-VN')} vector khuôn mặt
           </span>
           <span className="tabular-nums">
-            Còn trống ~<strong className="text-[#0D9459]">{remaining.toLocaleString('vi-VN')}</strong>{' '}
+            Còn trống ~<strong className="text-[#097947]">{remaining.toLocaleString('vi-VN')}</strong>{' '}
             mặt{totalBibs > 0 ? ` • ${totalBibs.toLocaleString('vi-VN')} thẻ BIB trên D1` : ''}
           </span>
         </div>
@@ -1416,59 +1416,59 @@ export function AdminPage() {
         <div className="space-y-5">
           <div>
             <h1 className="text-xl font-extrabold text-[#111418]">Tổng quan hệ thống RunROOE</h1>
-            <p className="text-xs text-[#5A6270]">
+            <p className="text-xs text-[#4B5360]">
               Theo dõi kho ảnh chạy bộ, các nguồn Google Drive và trạng thái hạ tầng.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-              <div className="flex items-center justify-between text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
+              <div className="flex items-center justify-between text-[#4B5360]">
                 <span className="text-[11px] font-bold uppercase">Giải / Nguồn Drive</span>
-                <Trophy className="h-4 w-4 text-[#E94E24]" />
+                <Trophy className="h-4 w-4 text-[#C93B14]" />
               </div>
               <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111418]">
                 {albums.length}{' '}
-                <span className="text-sm font-semibold text-[#5A6270]">
+                <span className="text-sm font-semibold text-[#4B5360]">
                   / {kpis.totalSources} link
                 </span>
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5A6270]">
+              <p className="mt-0.5 text-[11px] text-[#4B5360]">
                 {kpis.activeJobs > 0 ? `${kpis.activeJobs} đang quét` : 'Đều sẵn sàng'}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-              <div className="flex items-center justify-between text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
+              <div className="flex items-center justify-between text-[#4B5360]">
                 <span className="text-[11px] font-bold uppercase">Ảnh đã quét</span>
-                <Images className="h-4 w-4 text-[#E94E24]" />
+                <Images className="h-4 w-4 text-[#C93B14]" />
               </div>
               <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111418]">
                 {kpis.totalPhotos.toLocaleString('vi-VN')}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5A6270]">Lưu gốc trên Google Drive</p>
+              <p className="mt-0.5 text-[11px] text-[#4B5360]">Lưu gốc trên Google Drive</p>
             </div>
 
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-              <div className="flex items-center justify-between text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
+              <div className="flex items-center justify-between text-[#4B5360]">
                 <span className="text-[11px] font-bold uppercase">Khuôn mặt</span>
-                <ScanFace className="h-4 w-4 text-[#0D9459]" />
+                <ScanFace className="h-4 w-4 text-[#097947]" />
               </div>
               <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111418]">
                 {kpis.totalFaces.toLocaleString('vi-VN')}
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5A6270]">Vector 512d trên Pinecone</p>
+              <p className="mt-0.5 text-[11px] text-[#4B5360]">Vector 512d trên Pinecone</p>
             </div>
 
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-              <div className="flex items-center justify-between text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
+              <div className="flex items-center justify-between text-[#4B5360]">
                 <span className="text-[11px] font-bold uppercase">Tên miền</span>
                 <Globe className="h-4 w-4 text-[#111418]" />
               </div>
               <p className="mt-2 truncate text-sm font-extrabold text-[#111418]">
                 photo.1a.com.vn
               </p>
-              <p className="mt-1 text-[11px] text-[#5A6270]">
+              <p className="mt-1 text-[11px] text-[#4B5360]">
                 {capabilities.canonicalRedirect ? 'Redirect 301 đang bật' : 'Chờ xác thực CNAME'}
               </p>
             </div>
@@ -1480,7 +1480,7 @@ export function AdminPage() {
 
           <div className={`grid gap-4 ${user.role === 'super_admin' ? 'lg:grid-cols-2' : ''}`}>
             {user.role === 'super_admin' && (
-              <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
+              <section className="rounded-2xl border border-[#DFDCD3] bg-white p-5">
                 <h2 className="mb-3 text-sm font-extrabold text-[#111418]">Trạng thái hạ tầng</h2>
                 <div className="divide-y divide-[#E8E6DF] text-xs">
                   {[
@@ -1492,7 +1492,7 @@ export function AdminPage() {
                       <span className="font-semibold text-[#111418]">{row.label}</span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          row.ok ? 'bg-[#E8F7F0] text-[#0D9459]' : 'bg-amber-100 text-amber-800'
+                          row.ok ? 'bg-[#E8F7F0] text-[#097947]' : 'bg-amber-100 text-amber-800'
                         }`}
                       >
                         {row.ok ? 'Hoạt động' : 'Chưa cấu hình'}
@@ -1503,19 +1503,19 @@ export function AdminPage() {
               </section>
             )}
 
-            <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5">
+            <section className="rounded-2xl border border-[#DFDCD3] bg-white p-5">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-[#111418]">Giải chạy gần nhất</h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab('albums')}
-                  className="cursor-pointer text-xs font-bold text-[#E94E24] hover:underline"
+                  className="cursor-pointer text-xs font-bold text-[#C93B14] hover:underline"
                 >
                   Quản lý tất cả →
                 </button>
               </div>
               {albums.length === 0 ? (
-                <p className="text-xs text-[#5A6270]">Chưa có giải chạy nào.</p>
+                <p className="text-xs text-[#4B5360]">Chưa có giải chạy nào.</p>
               ) : (
                 <div className="divide-y divide-[#E8E6DF] text-xs">
                   {albums.slice(0, 4).map((a) => {
@@ -1527,7 +1527,7 @@ export function AdminPage() {
                           <p className="truncate font-bold text-[#111418]">
                             {a.display_name || a.album_name}
                           </p>
-                          <p className="text-[11px] tabular-nums text-[#5A6270]">
+                          <p className="text-[11px] tabular-nums text-[#4B5360]">
                             {a.sources?.length || 0} nguồn Drive •{' '}
                             {photos > 0
                               ? `${photos.toLocaleString('vi-VN')} ảnh`
@@ -1556,14 +1556,14 @@ export function AdminPage() {
           {/* Form nạp 1 hoặc nhiều link Drive (tạo giải mới hoặc ghép vào giải có sẵn) */}
           <section
             ref={formSectionRef}
-            className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5"
+            className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 className="text-base font-extrabold text-[#111418] sm:text-lg">
                   Nạp Link Google Drive vào Giải chạy
                 </h1>
-                <p className="mt-0.5 text-xs text-[#5A6270]">
+                <p className="mt-0.5 text-xs text-[#4B5360]">
                   Hỗ trợ dán <strong>1 hoặc nhiều link Drive (mỗi dòng 1 link)</strong> cho cùng 1
                   giải chạy — VĐV tìm 1 lần ra ảnh của mọi nhiếp ảnh gia.
                 </p>
@@ -1573,20 +1573,20 @@ export function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setGuideModalOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] transition hover:border-[#E94E24]/40 hover:bg-[#FFF1EC] hover:text-[#CC3D16]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#111418] transition hover:border-[#C93B14]/40 hover:bg-[#FFF1EC] hover:text-[#B8330F]"
                 >
-                  <HelpCircle className="h-3.5 w-3.5 text-[#E94E24]" />
+                  <HelpCircle className="h-3.5 w-3.5 text-[#C93B14]" />
                   <span>Hướng dẫn tạo giải</span>
                 </button>
 
-                <div className="inline-flex rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-1 text-xs font-bold">
+                <div className="inline-flex rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-1 text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setAddMode('new')}
                     className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
                       addMode === 'new'
                         ? 'bg-[#111418] text-white'
-                        : 'text-[#5A6270] hover:text-[#111418]'
+                        : 'text-[#4B5360] hover:text-[#111418]'
                     }`}
                   >
                     Tạo giải mới
@@ -1600,8 +1600,8 @@ export function AdminPage() {
                     }}
                     className={`cursor-pointer rounded-lg px-3 py-1.5 transition disabled:opacity-40 ${
                       addMode === 'existing'
-                        ? 'bg-[#E94E24] text-white'
-                        : 'text-[#5A6270] hover:text-[#111418]'
+                        ? 'bg-[#C93B14] text-white'
+                        : 'text-[#4B5360] hover:text-[#111418]'
                     }`}
                   >
                     Thêm vào giải đã có
@@ -1622,7 +1622,7 @@ export function AdminPage() {
                       value={albumName}
                       onChange={(e) => setAlbumName(e.target.value)}
                       placeholder="VD: VnExpress Marathon 2026"
-                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                     />
                   </div>
                 ) : (
@@ -1634,7 +1634,7 @@ export function AdminPage() {
                       required
                       value={targetAlbumId}
                       onChange={(e) => setTargetAlbumId(e.target.value)}
-                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-[#111418] focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-[#111418] focus:border-[#C93B14] focus:bg-white focus:outline-none"
                     >
                       <option value="">-- Chọn giải chạy --</option>
                       {albums.map((a) => (
@@ -1660,7 +1660,7 @@ export function AdminPage() {
                         ? 'Tự lấy tên từng thư mục Drive khi dán nhiều link'
                         : 'VD: Trạm KM10 — NAG Tiến (để trống = tự lấy tên Drive)'
                     }
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none disabled:opacity-55"
+                    className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none disabled:opacity-55"
                   />
                 </div>
               </div>
@@ -1669,34 +1669,34 @@ export function AdminPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#111418]">
-                      <Calendar className="h-3.5 w-3.5 text-[#E94E24]" />
+                      <Calendar className="h-3.5 w-3.5 text-[#C93B14]" />
                       Ngày diễn ra giải (tùy chọn — dùng sắp xếp giải mới nhất lên đầu)
                     </label>
                     <input
                       type="date"
                       value={newEventDate}
                       onChange={(e) => setNewEventDate(e.target.value)}
-                      className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
                     />
                   </div>
                   <div className="flex items-end pb-1.5">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] hover:bg-white">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] hover:bg-white">
                       <input
                         type="checkbox"
                         checked={newIsPinned}
                         onChange={(e) => setNewIsPinned(e.target.checked)}
                         className="h-4 w-4 accent-[#E94E24]"
                       />
-                      <Pin className="h-3.5 w-3.5 text-[#E94E24]" />
+                      <Pin className="h-3.5 w-3.5 text-[#C93B14]" />
                       <span>Ghim giải này lên đầu trang chủ</span>
                     </label>
                   </div>
 
                   {/* Ảnh bìa giải chạy */}
-                  <div className="sm:col-span-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
+                  <div className="sm:col-span-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="flex items-center gap-1.5 text-xs font-extrabold text-[#111418]">
-                        <ImagePlus className="h-3.5 w-3.5 text-[#E94E24]" />
+                        <ImagePlus className="h-3.5 w-3.5 text-[#C93B14]" />
                         <span>Ảnh bìa giải chạy (tùy chọn — hiển thị trên thẻ giải ở trang chủ)</span>
                       </label>
                       {newCoverImage && (
@@ -1716,17 +1716,17 @@ export function AdminPage() {
                           src={newCoverImage}
                           alt="Xem trước ảnh bìa"
                           referrerPolicy="no-referrer"
-                          className="h-20 w-36 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                          className="h-20 w-36 shrink-0 rounded-xl border border-[#DFDCD3] object-cover"
                         />
                       ) : (
-                        <div className="flex h-20 w-36 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[11px] font-semibold text-[#5A6270]">
+                        <div className="flex h-20 w-36 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#D5D2C9] bg-white text-[11px] font-semibold text-[#4B5360]">
                           Chưa có ảnh bìa
                         </div>
                       )}
 
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] px-3 py-1.5 text-xs font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#C93B14]/35 bg-[#FFF1EC] px-3 py-1.5 text-xs font-bold text-[#B8330F] hover:bg-[#C93B14] hover:text-white">
                             {newCoverBusy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
@@ -1744,7 +1744,7 @@ export function AdminPage() {
                               }}
                             />
                           </label>
-                          <span className="text-[11px] text-[#5A6270]">
+                          <span className="text-[11px] text-[#4B5360]">
                             Tự nén siêu nhẹ WebP/JPG (~50KB) • hoặc dán link ảnh:
                           </span>
                         </div>
@@ -1754,7 +1754,7 @@ export function AdminPage() {
                           value={newCoverImage.startsWith('data:') ? '' : newCoverImage}
                           onChange={(e) => setNewCoverImage(e.target.value)}
                           placeholder="Hoặc dán link ảnh https://... hoặc link file Google Drive"
-                          className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                          className="w-full rounded-xl border border-[#DFDCD3] bg-white px-3 py-1.5 text-xs text-[#111418] focus:border-[#C93B14] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -1763,10 +1763,10 @@ export function AdminPage() {
               )}
 
               {addMode === 'new' && (
-                <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5 space-y-3">
+                <div className="rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3.5 space-y-3">
                   <div>
                     <p className="text-xs font-extrabold text-[#111418]">Chế độ hiển thị giải chạy</p>
-                    <p className="mt-0.5 text-[11px] text-[#5A6270]">
+                    <p className="mt-0.5 text-[11px] text-[#4B5360]">
                       Chọn phạm vi truy cập ngay khi tạo (có thể đổi bất cứ lúc nào mà không cần quét lại).
                     </p>
                   </div>
@@ -1803,22 +1803,22 @@ export function AdminPage() {
                           onClick={() => setNewVisibility(opt.key)}
                           className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
                             active
-                              ? 'border-[#E94E24] bg-white ring-1 ring-[#E94E24]/30'
-                              : 'border-[#E8E6DF] bg-white/60 hover:bg-white'
+                              ? 'border-[#C93B14] bg-white ring-1 ring-[#E94E24]/30'
+                              : 'border-[#DFDCD3] bg-white/60 hover:bg-white'
                           }`}
                         >
                           <span
                             className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                               active
-                                ? 'bg-[#FFF1EC] text-[#E94E24]'
-                                : 'bg-[#F1EFE9] text-[#5A6270]'
+                                ? 'bg-[#FFF1EC] text-[#C93B14]'
+                                : 'bg-[#F1EFE9] text-[#4B5360]'
                             }`}
                           >
                             <Icon className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0">
                             <p className="text-xs font-extrabold text-[#111418]">{opt.title}</p>
-                            <p className="mt-0.5 text-[11px] leading-snug text-[#5A6270]">
+                            <p className="mt-0.5 text-[11px] leading-snug text-[#4B5360]">
                               {opt.desc}
                             </p>
                           </div>
@@ -1838,7 +1838,7 @@ export function AdminPage() {
                         value={newAccessPasscode}
                         onChange={(e) => setNewAccessPasscode(e.target.value)}
                         placeholder="VD: DAR2026 (bỏ trống nếu không cần mã PIN)"
-                        className="w-full rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none sm:max-w-sm"
+                        className="w-full rounded-xl border border-[#DFDCD3] bg-white px-3.5 py-2 text-xs font-semibold text-[#111418] focus:border-[#C93B14] focus:outline-none sm:max-w-sm"
                       />
                     </div>
                   )}
@@ -1852,7 +1852,7 @@ export function AdminPage() {
                         className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                           newPrivateScope === 'all_accounts'
                             ? 'bg-[#111418] text-white'
-                            : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                            : 'border border-[#DFDCD3] bg-white text-[#4B5360]'
                         }`}
                       >
                         Mọi tài khoản nội bộ
@@ -1863,7 +1863,7 @@ export function AdminPage() {
                         className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                           newPrivateScope === 'owner_only'
                             ? 'bg-[#111418] text-white'
-                            : 'border border-[#E8E6DF] bg-white text-[#5A6270]'
+                            : 'border border-[#DFDCD3] bg-white text-[#4B5360]'
                         }`}
                       >
                         Chỉ tôi &amp; Super Admin
@@ -1879,7 +1879,7 @@ export function AdminPage() {
                     Danh sách Link thư mục Google Drive * (mỗi dòng 1 link, tối đa 15 link/lần)
                   </label>
                   {detectedLinksCount > 0 && (
-                    <span className="rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0D9459]">
+                    <span className="rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#097947]">
                       Phát hiện {detectedLinksCount} link hợp lệ
                     </span>
                   )}
@@ -1892,7 +1892,7 @@ export function AdminPage() {
                   placeholder={
                     'https://drive.google.com/drive/folders/1AbCdEf...\nhttps://drive.google.com/drive/folders/2XyZaBc...'
                   }
-                  className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-xs leading-relaxed focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-xs leading-relaxed focus:border-[#C93B14] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -1900,7 +1900,7 @@ export function AdminPage() {
                 <button
                   type="submit"
                   disabled={albumSubmitting || detectedLinksCount === 0}
-                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#CC3D16] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#B8330F] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
                 >
                   {albumSubmitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1920,13 +1920,13 @@ export function AdminPage() {
           {/* Thanh Tìm kiếm + Bộ lọc trạng thái */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-xs">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#4B5360]" />
               <input
                 type="text"
                 value={albumQuery}
                 onChange={(e) => setAlbumQuery(e.target.value)}
                 placeholder="Tìm tên giải chạy, tên nguồn Drive..."
-                className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                className="w-full rounded-xl border border-[#DFDCD3] bg-white py-2 pr-3 pl-9 text-xs font-medium text-[#111418] focus:border-[#C93B14] focus:outline-none"
               />
             </div>
 
@@ -1946,7 +1946,7 @@ export function AdminPage() {
                   className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition ${
                     albumStatusFilter === f.id
                       ? 'bg-[#111418] text-white'
-                      : 'border border-[#E8E6DF] bg-white text-[#5A6270] hover:text-[#111418]'
+                      : 'border border-[#DFDCD3] bg-white text-[#4B5360] hover:text-[#111418]'
                   }`}
                 >
                   {f.label}
@@ -1957,7 +1957,7 @@ export function AdminPage() {
                 type="button"
                 onClick={() => loadAlbums()}
                 aria-label="Làm mới danh sách"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E8E6DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#DFDCD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#111418] hover:bg-[#F1EFE9]"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${albumsLoading ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Làm mới</span>
@@ -1966,15 +1966,15 @@ export function AdminPage() {
           </div>
 
           {filteredAlbums.length === 0 ? (
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-10 text-center text-sm text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-10 text-center text-sm text-[#4B5360]">
               Không tìm thấy giải chạy phù hợp bộ lọc hiện tại.
             </div>
           ) : (
             <>
               {/* DESKTOP: Bảng dữ liệu mở rộng được từng nguồn Drive con */}
-              <div className="hidden overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)] lg:block">
+              <div className="hidden overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)] lg:block">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
+                  <thead className="border-b border-[#DFDCD3] bg-[#FAF9F6] text-[11px] font-extrabold uppercase tracking-wide text-[#4B5360]">
                     <tr>
                       <th className="px-4 py-3">Giải chạy / Nguồn Drive</th>
                       <th className="px-4 py-3">Trạng thái &amp; Tiến độ</th>
@@ -2009,7 +2009,7 @@ export function AdminPage() {
                                 onClick={() => toggleExpand(alb.id)}
                                 className="flex cursor-pointer items-center gap-2 text-left"
                               >
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E8E6DF] bg-[#FAF9F6] text-[#5A6270]">
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#DFDCD3] bg-[#FAF9F6] text-[#4B5360]">
                                   {isExpanded ? (
                                     <ChevronDown className="h-3.5 w-3.5" />
                                   ) : (
@@ -2022,7 +2022,7 @@ export function AdminPage() {
                                     alt={alb.display_name || alb.album_name}
                                     referrerPolicy="no-referrer"
                                     loading="lazy"
-                                    className="h-10 w-14 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                                    className="h-10 w-14 shrink-0 rounded-lg border border-[#DFDCD3] object-cover"
                                   />
                                 )}
                                 <div>
@@ -2030,7 +2030,7 @@ export function AdminPage() {
                                     {alb.is_pinned && (
                                       <span
                                         title="Đã ghim lên đầu trang chủ"
-                                        className="inline-flex items-center gap-0.5 rounded-full bg-[#FFF1EC] px-2 py-0.5 text-[10px] font-bold text-[#CC3D16]"
+                                        className="inline-flex items-center gap-0.5 rounded-full bg-[#FFF1EC] px-2 py-0.5 text-[10px] font-bold text-[#B8330F]"
                                       >
                                         <Pin className="h-2.5 w-2.5" />
                                         Ghim
@@ -2061,15 +2061,15 @@ export function AdminPage() {
                                     {(alb.collaborators?.length || 0) > 0 && (
                                       <span
                                         title={`Cộng tác viên: ${alb.collaborators?.map((c) => '@' + c).join(', ')}`}
-                                        className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#5A6270]"
+                                        className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#4B5360]"
                                       >
                                         <Users className="h-2.5 w-2.5" />
                                         {alb.collaborators?.length} CTV
                                       </span>
                                     )}
                                   </div>
-                                  <p className="mt-0.5 text-[11px] text-[#5A6270]">
-                                    <span className="font-semibold text-[#E94E24]">
+                                  <p className="mt-0.5 text-[11px] text-[#4B5360]">
+                                    <span className="font-semibold text-[#C93B14]">
                                       {sourceCount} nguồn Drive
                                     </span>
                                     {alb.event_date ? ` • ${alb.event_date}` : ''}
@@ -2090,12 +2090,12 @@ export function AdminPage() {
                                   <div className="w-36">
                                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE4]">
                                       <div
-                                        className="h-full rounded-full bg-[#E94E24] transition-all"
+                                        className="h-full rounded-full bg-[#C93B14] transition-all"
                                         style={{ width: `${Math.max(8, pct)}%` }}
                                       />
                                     </div>
                                     {alb.total_photos > 0 && (
-                                      <p className="mt-0.5 text-[10px] tabular-nums text-[#5A6270]">
+                                      <p className="mt-0.5 text-[10px] tabular-nums text-[#4B5360]">
                                         {alb.processed_photos}/{alb.total_photos} ảnh ({pct}%)
                                       </p>
                                     )}
@@ -2110,7 +2110,7 @@ export function AdminPage() {
                                   ? `${(alb.total_photos || alb.indexed_photos).toLocaleString('vi-VN')} ảnh`
                                   : `${faces.toLocaleString('vi-VN')} mặt`}
                               </p>
-                              <p className="text-[11px] text-[#5A6270]">
+                              <p className="text-[11px] text-[#4B5360]">
                                 {(alb.total_photos || alb.indexed_photos) > 0
                                   ? `${faces.toLocaleString('vi-VN')} mặt`
                                   : 'Sẵn sàng'}
@@ -2128,7 +2128,7 @@ export function AdminPage() {
                                       type="button"
                                       disabled={busyKey === `approve:${alb.id}`}
                                       onClick={() => handleApproveAlbum(alb)}
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0D9459] px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#0A7A49] disabled:opacity-55"
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#097947] px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#0A7A49] disabled:opacity-55"
                                     >
                                       <CheckCircle2 className="h-3 w-3" />
                                       Duyệt giải
@@ -2139,9 +2139,9 @@ export function AdminPage() {
                                   <button
                                     type="button"
                                     onClick={() => setQrAlbum(alb)}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
                                   >
-                                    <QrCode className="h-3 w-3 text-[#E94E24]" />
+                                    <QrCode className="h-3 w-3 text-[#C93B14]" />
                                     Mã QR
                                   </button>
                                 )}
@@ -2161,7 +2161,7 @@ export function AdminPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenVisibilityModal(alb)}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9]"
                                   >
                                     <Settings2 className="h-3 w-3" />
                                     Cài đặt
@@ -2171,7 +2171,7 @@ export function AdminPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleOpenAddLinksForAlbum(alb)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16] hover:bg-[#E94E24] hover:text-white"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#C93B14]/35 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#B8330F] hover:bg-[#C93B14] hover:text-white"
                                 >
                                   <Plus className="h-3 w-3" />
                                   Thêm link
@@ -2199,7 +2199,7 @@ export function AdminPage() {
                                       type="button"
                                       disabled={isBusy}
                                       onClick={() => handleResyncAlbum(alb)}
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-50"
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111418] hover:bg-[#F1EFE9] disabled:opacity-50"
                                     >
                                       <RefreshCw
                                         className={`h-3 w-3 ${isBusy ? 'animate-spin' : ''}`}
@@ -2258,7 +2258,7 @@ export function AdminPage() {
                   return (
                     <div
                       key={alb.id}
-                      className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.04)]"
+                      className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.04)]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <button
@@ -2266,7 +2266,7 @@ export function AdminPage() {
                           onClick={() => toggleExpand(alb.id)}
                           className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left"
                         >
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#E8E6DF] bg-[#FAF9F6] text-[#5A6270]">
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#DFDCD3] bg-[#FAF9F6] text-[#4B5360]">
                             {isExpanded ? (
                               <ChevronDown className="h-3.5 w-3.5" />
                             ) : (
@@ -2279,13 +2279,13 @@ export function AdminPage() {
                               alt={alb.display_name || alb.album_name}
                               referrerPolicy="no-referrer"
                               loading="lazy"
-                              className="h-10 w-14 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                              className="h-10 w-14 shrink-0 rounded-lg border border-[#DFDCD3] object-cover"
                             />
                           )}
                           <div className="min-w-0">
                             <h3 className="flex items-center gap-1 truncate text-sm font-extrabold text-[#111418]">
                               {alb.is_pinned && (
-                                <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                                <Pin className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
                               )}
                               <span className="truncate">
                                 {alb.display_name || alb.album_name}
@@ -2311,13 +2311,13 @@ export function AdminPage() {
                                 </span>
                               )}
                               {(alb.collaborators?.length || 0) > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#5A6270]">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F3EE] px-1.5 py-0.5 text-[10px] font-bold text-[#4B5360]">
                                   <Users className="h-2.5 w-2.5" />
                                   {alb.collaborators?.length} CTV
                                 </span>
                               )}
-                              <span className="text-[11px] tabular-nums text-[#5A6270]">
-                                <strong className="text-[#E94E24]">{sourceCount} link</strong> •{' '}
+                              <span className="text-[11px] tabular-nums text-[#4B5360]">
+                                <strong className="text-[#C93B14]">{sourceCount} link</strong> •{' '}
                                 {(alb.total_photos || alb.indexed_photos) > 0 ? (
                                   <>
                                     <strong className="text-[#111418]">
@@ -2344,19 +2344,19 @@ export function AdminPage() {
                       {(alb.status === 'indexing' || alb.status === 'queued') && (
                         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#EFECE4]">
                           <div
-                            className="h-full rounded-full bg-[#E94E24] transition-all"
+                            className="h-full rounded-full bg-[#C93B14] transition-all"
                             style={{ width: `${Math.max(8, pct)}%` }}
                           />
                         </div>
                       )}
 
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8E6DF] pt-3">
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#DFDCD3] pt-3">
                         {user.role === 'super_admin' && alb.approval_status === 'pending' && (
                           <button
                             type="button"
                             disabled={busyKey === `approve:${alb.id}`}
                             onClick={() => handleApproveAlbum(alb)}
-                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-[#0D9459] px-3 py-2 text-xs font-extrabold text-white"
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-[#097947] px-3 py-2 text-xs font-extrabold text-white"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Duyệt giải
@@ -2367,9 +2367,9 @@ export function AdminPage() {
                           <button
                             type="button"
                             onClick={() => setQrAlbum(alb)}
-                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
                           >
-                            <QrCode className="h-3.5 w-3.5 text-[#E94E24]" />
+                            <QrCode className="h-3.5 w-3.5 text-[#C93B14]" />
                             QR
                           </button>
                         )}
@@ -2389,7 +2389,7 @@ export function AdminPage() {
                           <button
                             type="button"
                             onClick={() => handleOpenVisibilityModal(alb)}
-                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418]"
                           >
                             <Settings2 className="h-3.5 w-3.5" />
                             Cài đặt
@@ -2399,7 +2399,7 @@ export function AdminPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenAddLinksForAlbum(alb)}
-                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E94E24]/35 bg-[#FFF1EC] px-2.5 py-2 text-xs font-bold text-[#CC3D16]"
+                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#C93B14]/35 bg-[#FFF1EC] px-2.5 py-2 text-xs font-bold text-[#B8330F]"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Thêm link
@@ -2427,7 +2427,7 @@ export function AdminPage() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleResyncAlbum(alb)}
-                              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E8E6DF] bg-white py-2 text-xs font-bold text-[#111418]"
+                              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#DFDCD3] bg-white py-2 text-xs font-bold text-[#111418]"
                             >
                               <RefreshCw
                                 className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`}
@@ -2450,7 +2450,7 @@ export function AdminPage() {
                       </div>
 
                       {isExpanded && (
-                        <div className="mt-3 border-t border-[#E8E6DF] pt-3">
+                        <div className="mt-3 border-t border-[#DFDCD3] pt-3">
                           {renderSourcesList(alb)}
                         </div>
                       )}
@@ -2543,14 +2543,14 @@ export function AdminPage() {
     <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">
       {/* ================= DESKTOP ADMIN SHELL ================= */}
       <div className="hidden lg:flex lg:min-h-dvh">
-        <aside className="sticky top-0 flex h-dvh w-[260px] shrink-0 flex-col border-r border-[#E8E6DF] bg-white">
-          <div className="flex h-16 items-center border-b border-[#E8E6DF] px-5">
+        <aside className="sticky top-0 flex h-dvh w-[260px] shrink-0 flex-col border-r border-[#DFDCD3] bg-white">
+          <div className="flex h-16 items-center border-b border-[#DFDCD3] px-5">
             <a href="/" className="focus:outline-none">
               <BrandLogo size="sm" badge="Admin" subtitle="photo.1a.com.vn" />
             </a>
           </div>
 
-          <div className="border-b border-[#E8E6DF] px-5 py-3.5">
+          <div className="border-b border-[#DFDCD3] px-5 py-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-extrabold text-[#111418]">{user.display_name}</p>
               {user.role !== 'super_admin' && (
@@ -2560,18 +2560,18 @@ export function AdminPage() {
                       ? 'bg-amber-100 text-amber-800'
                       : user.tier === 'pro'
                         ? 'bg-blue-50 text-blue-700'
-                        : 'bg-[#F1EFE9] text-[#5A6270]'
+                        : 'bg-[#F1EFE9] text-[#4B5360]'
                   }`}
                 >
                   {user.tier || 'free'}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] font-semibold text-[#5A6270]">
+            <p className="mt-0.5 text-[11px] font-semibold text-[#4B5360]">
               @{user.username} • {user.role === 'super_admin' ? 'Super Admin' : 'Nhiếp ảnh gia'}
             </p>
             {user.role !== 'super_admin' && user.expires_at && (
-              <p className="mt-0.5 text-[10px] text-[#5A6270]">Hạn gói: {user.expires_at}</p>
+              <p className="mt-0.5 text-[10px] text-[#4B5360]">Hạn gói: {user.expires_at}</p>
             )}
           </div>
 
@@ -2587,7 +2587,7 @@ export function AdminPage() {
                   className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition ${
                     active
                       ? 'bg-[#111418] text-white'
-                      : 'text-[#5A6270] hover:bg-[#F8F7F4] hover:text-[#111418]'
+                      : 'text-[#4B5360] hover:bg-[#F8F7F4] hover:text-[#111418]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -2597,7 +2597,7 @@ export function AdminPage() {
                   {typeof item.count === 'number' && (
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                        active ? 'bg-white/15 text-white' : 'bg-[#F1EFE9] text-[#5A6270]'
+                        active ? 'bg-white/15 text-white' : 'bg-[#F1EFE9] text-[#4B5360]'
                       }`}
                     >
                       {item.count}
@@ -2608,10 +2608,10 @@ export function AdminPage() {
             })}
           </nav>
 
-          <div className="space-y-1.5 border-t border-[#E8E6DF] p-3">
+          <div className="space-y-1.5 border-t border-[#DFDCD3] p-3">
             <a
               href="/"
-              className="flex w-full items-center gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418] hover:bg-[#F1EFE9]"
+              className="flex w-full items-center gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-xs font-bold text-[#111418] hover:bg-[#F1EFE9]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Về trang tìm ảnh</span>
@@ -2632,7 +2632,7 @@ export function AdminPage() {
 
       {/* ================= MOBILE ADMIN SHELL ================= */}
       <div className="flex min-h-dvh flex-col lg:hidden">
-        <header className="sticky top-0 z-30 border-b border-[#E8E6DF] bg-[#F8F7F4]/92 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-[#DFDCD3] bg-[#F8F7F4]/92 backdrop-blur-md">
           <div className="flex h-14 items-center justify-between px-4">
             <a href="/" className="focus:outline-none">
               <BrandLogo size="sm" badge="Admin" />
@@ -2640,7 +2640,7 @@ export function AdminPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#111418]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-xs font-bold text-[#111418]"
             >
               <LogOut className="h-3.5 w-3.5 text-red-600" />
               <span>Thoát</span>
@@ -2652,7 +2652,7 @@ export function AdminPage() {
 
         <nav
           aria-label="Điều hướng quản trị"
-          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E6DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#DFDCD3] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
         >
           <div
             className={`grid h-16 ${
@@ -2674,7 +2674,7 @@ export function AdminPage() {
                   type="button"
                   onClick={() => setActiveTab(item.key)}
                   className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-bold transition ${
-                    active ? 'text-[#E94E24]' : 'text-[#5A6270]'
+                    active ? 'text-[#C93B14]' : 'text-[#4B5360]'
                   }`}
                 >
                   <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -2697,11 +2697,11 @@ export function AdminPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="my-auto flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E8E6DF] bg-[#F8F7F4] shadow-2xl"
+            className="my-auto flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#DFDCD3] bg-[#F8F7F4] shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-[#E8E6DF] bg-white px-4 py-3.5 sm:px-5">
+            <div className="flex items-center justify-between gap-3 border-b border-[#DFDCD3] bg-white px-4 py-3.5 sm:px-5">
               <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#E94E24]" />
+                <BookOpen className="h-4 w-4 text-[#C93B14]" />
                 <h2 className="text-sm font-extrabold text-[#111418] sm:text-base">
                   Hướng dẫn tạo giải &amp; nạp ảnh (Nhiếp ảnh gia)
                 </h2>
@@ -2710,7 +2710,7 @@ export function AdminPage() {
                 type="button"
                 onClick={() => setGuideModalOpen(false)}
                 aria-label="Đóng hướng dẫn"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E8E6DF] bg-white text-[#5A6270] hover:bg-[#F8F7F4]"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#DFDCD3] bg-white text-[#4B5360] hover:bg-[#F8F7F4]"
               >
                 <X className="h-4 w-4" />
               </button>

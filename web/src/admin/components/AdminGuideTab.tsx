@@ -54,16 +54,16 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
   return (
     <div className="space-y-4">
       {!inModal && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-5">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
               <BookOpen className="h-5 w-5" />
             </span>
             <div>
               <h1 className="text-base font-extrabold text-[#111418] sm:text-lg">
                 Hướng dẫn tạo giải &amp; nạp ảnh cho Nhiếp ảnh gia
               </h1>
-              <p className="mt-0.5 text-xs text-[#5A6270]">
+              <p className="mt-0.5 text-xs text-[#4B5360]">
                 Quy trình chuẩn 4 bước để tạo giải chạy, đóng logo CLB, bật Mời cà phê VietQR và gửi
                 mã QR cho VĐV trên <strong>photo.1a.com.vn</strong>.
               </p>
@@ -74,7 +74,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
             <button
               type="button"
               onClick={onGoCreateAlbum}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#CC3D16]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#C93B14] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#B8330F]"
             >
               <FolderPlus className="h-3.5 w-3.5" />
               <span>Tạo giải ngay</span>
@@ -93,13 +93,13 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
             </p>
             <ul className="space-y-1 leading-relaxed">
               <li className="flex items-start gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#097947]" />
                 <span>
                   Tải ảnh đã chỉnh sửa lên một thư mục trên <strong>Google Drive</strong>.
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#097947]" />
                 <span>
                   Chuột phải vào thư mục → <strong>Chia sẻ (Share)</strong> → mục{' '}
                   <strong>Quyền truy cập chung</strong> chọn{' '}
@@ -108,7 +108,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#097947]" />
                 <span>
                   Ảnh gốc trên Google Drive được giữ sạch 100% — hệ thống không chỉnh sửa hay xóa
                   file gốc của bạn.
@@ -122,7 +122,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
       {/* 4 bước thực hiện */}
       <div className="grid gap-3.5 lg:grid-cols-2">
         {/* Bước 1 */}
-        <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111418] text-xs font-extrabold text-white">
               1
@@ -131,7 +131,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               Tạo giải mới &amp; dán link Google Drive
             </h2>
           </div>
-          <ol className="mt-3 space-y-2 text-xs leading-relaxed text-[#5A6270]">
+          <ol className="mt-3 space-y-2 text-xs leading-relaxed text-[#4B5360]">
             <li>
               <strong className="text-[#111418]">• Tên giải chạy:</strong> Đặt tên rõ ràng (VD:{' '}
               <em>VnExpress Marathon 2026</em>). Để trống sẽ tự lấy tên thư mục Drive đầu tiên.
@@ -147,13 +147,13 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
             <li>
               <strong className="text-[#111418]">• Dán link Drive:</strong> Dán 1 hoặc nhiều link
               thư mục (mỗi link 1 dòng, tối đa 15 link/lần) rồi bấm{' '}
-              <strong className="text-[#E94E24]">Bắt đầu quét ảnh</strong>.
+              <strong className="text-[#C93B14]">Bắt đầu quét ảnh</strong>.
             </li>
           </ol>
         </section>
 
         {/* Bước 2 */}
-        <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111418] text-xs font-extrabold text-white">
               2
@@ -162,9 +162,9 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               Chọn chế độ hiển thị phù hợp
             </h2>
           </div>
-          <div className="mt-3 space-y-2 text-xs leading-relaxed text-[#5A6270]">
-            <div className="flex items-start gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5">
-              <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+          <div className="mt-3 space-y-2 text-xs leading-relaxed text-[#4B5360]">
+            <div className="flex items-start gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-2.5">
+              <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#097947]" />
               <div>
                 <p className="font-bold text-[#111418]">Công khai (Public)</p>
                 <p className="text-[11px]">
@@ -172,8 +172,8 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
                 </p>
               </div>
             </div>
-            <div className="flex items-start gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+            <div className="flex items-start gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-2.5">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <div>
                 <p className="font-bold text-[#111418]">Nội bộ (Link riêng + Mã PIN)</p>
                 <p className="text-[11px]">
@@ -181,8 +181,8 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
                 </p>
               </div>
             </div>
-            <div className="flex items-start gap-2 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5">
-              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+            <div className="flex items-start gap-2 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-2.5">
+              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4B5360]" />
               <div>
                 <p className="font-bold text-[#111418]">Riêng tư (Tài khoản nội bộ)</p>
                 <p className="text-[11px]">
@@ -195,7 +195,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
         </section>
 
         {/* Bước 3 */}
-        <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111418] text-xs font-extrabold text-white">
               3
@@ -204,20 +204,20 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               Cài đặt nâng cao (Logo, Mời cà phê, Cộng tác viên)
             </h2>
           </div>
-          <p className="mt-2 text-[11px] text-[#5A6270]">
+          <p className="mt-2 text-[11px] text-[#4B5360]">
             Bấm nút <strong>Cài đặt (biểu tượng bánh răng)</strong> trên giải của bạn để tùy chỉnh
             bất cứ lúc nào mà không cần quét lại ảnh:
           </p>
-          <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#5A6270]">
+          <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-[#4B5360]">
             <li className="flex items-start gap-2">
-              <Stamp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <Stamp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <span>
                 <strong className="text-[#111418]">Watermark / Logo CLB:</strong> Tải file PNG nền
                 trong suốt, chỉnh vị trí/độ rõ/kích thước và xem trước ngay.
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <Coffee className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <Coffee className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <span>
                 <strong className="text-[#111418]">Mời cà phê (VietQR):</strong> Chọn ngân hàng +
                 nhập số tài khoản và quét thử mã QR xem trước ngay trong bảng cài đặt. Để trống sẽ
@@ -225,7 +225,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <span>
                 <strong className="text-[#111418]">Mời Cộng tác viên:</strong> Tích chọn nhiếp ảnh
                 gia khác nếu nhiều anh em chụp chung 1 giải.
@@ -235,7 +235,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
         </section>
 
         {/* Bước 4 */}
-        <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+        <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111418] text-xs font-extrabold text-white">
               4
@@ -244,9 +244,9 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               Gửi mã QR cho VĐV &amp; cập nhật ảnh về sau
             </h2>
           </div>
-          <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#5A6270]">
+          <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[#4B5360]">
             <li className="flex items-start gap-2">
-              <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <span>
                 <strong className="text-[#111418]">Tải Poster Mã QR:</strong> Bấm nút{' '}
                 <strong>Mã QR</strong> trên giải để tải ảnh QR sắc nét in tại bàn sự kiện hoặc
@@ -254,7 +254,7 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9459]" />
+              <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#097947]" />
               <span>
                 <strong className="text-[#111418]">Up thêm ảnh vào thư mục cũ:</strong> Chỉ cần bấm{' '}
                 <strong>Quét lại</strong>, hệ thống tự nhận diện thêm ảnh mới mà không quét trùng.
@@ -272,12 +272,12 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
       </div>
 
       {/* Hỏi đáp nhanh (FAQ) */}
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
+      <section className="rounded-2xl border border-[#DFDCD3] bg-white p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)] sm:p-5">
         <div className="mb-3 flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-[#E94E24]" />
+          <HelpCircle className="h-4 w-4 text-[#C93B14]" />
           <h2 className="text-sm font-extrabold text-[#111418]">Câu hỏi thường gặp (FAQ)</h2>
         </div>
-        <div className="divide-y divide-[#EFECE4]">
+        <div className="divide-y divide-[#E6E3DA]">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openFaq === idx;
             return (
@@ -285,17 +285,17 @@ export function AdminGuideTab({ inModal = false, onGoCreateAlbum }: AdminGuideTa
                 <button
                   type="button"
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs font-bold text-[#111418] hover:text-[#E94E24]"
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs font-bold text-[#111418] hover:text-[#C93B14]"
                 >
                   <span>{item.q}</span>
                   <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-[#5A6270] transition-transform ${
+                    className={`h-4 w-4 shrink-0 text-[#4B5360] transition-transform ${
                       isOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#5A6270]">{item.a}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#4B5360]">{item.a}</p>
                 )}
               </div>
             );

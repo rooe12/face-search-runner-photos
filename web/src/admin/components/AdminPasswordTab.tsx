@@ -69,28 +69,28 @@ export function AdminPasswordTab({
   return (
     <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
       {/* Thẻ 1: Email đăng nhập & khôi phục mật khẩu */}
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
+      <section className="rounded-2xl border border-[#DFDCD3] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
             <Mail className="h-4 w-4" />
           </div>
           <div>
             <h1 className="text-base font-extrabold text-[#111418]">
               Email đăng nhập &amp; khôi phục
             </h1>
-            <p className="text-xs text-[#5A6270]">
+            <p className="text-xs text-[#4B5360]">
               Tài khoản <strong>@{username}</strong>
             </p>
           </div>
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-[#5A6270]">
+        <p className="mt-3 text-xs leading-relaxed text-[#4B5360]">
           Liên kết email để đăng nhập bằng email thay cho tên đăng nhập và tự đặt lại mật khẩu khi
           quên qua <strong>Quên mật khẩu?</strong>.
         </p>
 
-        <div className="mt-3 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3 py-2 text-xs">
-          <span className="font-semibold text-[#5A6270]">Email hiện tại: </span>
+        <div className="mt-3 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3 py-2 text-xs">
+          <span className="font-semibold text-[#4B5360]">Email hiện tại: </span>
           {currentEmail ? (
             <strong className="font-mono text-[#111418]">{currentEmail}</strong>
           ) : (
@@ -121,7 +121,7 @@ export function AdminPasswordTab({
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               placeholder="vd: tenban@gmail.com"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
@@ -133,7 +133,7 @@ export function AdminPasswordTab({
               value={emailPwd}
               onChange={(e) => setEmailPwd(e.target.value)}
               placeholder="Nhập mật khẩu để xác nhận"
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <button
@@ -147,14 +147,14 @@ export function AdminPasswordTab({
       </section>
 
       {/* Thẻ 2: Đổi mật khẩu cá nhân */}
-      <section className="rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
+      <section className="rounded-2xl border border-[#DFDCD3] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
             <KeyRound className="h-4 w-4" />
           </div>
           <div>
             <h2 className="text-base font-extrabold text-[#111418]">Đổi mật khẩu cá nhân</h2>
-            <p className="text-xs text-[#5A6270]">
+            <p className="text-xs text-[#4B5360]">
               Đang đăng nhập với tài khoản <strong>@{username}</strong>.
             </p>
           </div>
@@ -169,7 +169,7 @@ export function AdminPasswordTab({
               maxLength={128}
               value={curPwd}
               onChange={(e) => onCurPwdChange(e.target.value)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
@@ -183,7 +183,7 @@ export function AdminPasswordTab({
               maxLength={128}
               value={nextPwd}
               onChange={(e) => onNextPwdChange(e.target.value)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
@@ -195,13 +195,13 @@ export function AdminPasswordTab({
               maxLength={128}
               value={confirmPwd}
               onChange={(e) => onConfirmPwdChange(e.target.value)}
-              className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#E94E24] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#C93B14] focus:bg-white focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={pwdSubmitting}
-            className="w-full cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#CC3D16] disabled:opacity-60"
+            className="w-full cursor-pointer rounded-xl bg-[#C93B14] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#B8330F] disabled:opacity-60"
           >
             {pwdSubmitting ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
           </button>

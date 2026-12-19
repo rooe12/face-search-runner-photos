@@ -629,10 +629,10 @@ export default function App() {
           e.preventDefault();
           executeSearch(selfie, selectedAlbum, threshold, undefined, bibNumber);
         }}
-        className="space-y-1.5 rounded-2xl border border-[#E8E6DF] bg-[#FAF9F6] p-3"
+        className="space-y-1.5 rounded-2xl border border-[#DFDCD3] bg-[#FAF9F6] p-3"
       >
-        <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
-          <Hash className="h-3.5 w-3.5 text-[#E94E24]" />
+        <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#4B5360]">
+          <Hash className="h-3.5 w-3.5 text-[#C93B14]" />
           <span>Tìm thêm bằng Số BIB</span>
         </label>
         <div className="flex items-center gap-1.5">
@@ -642,7 +642,7 @@ export default function App() {
             value={bibNumber}
             onChange={(e) => setBibNumber(e.target.value.toUpperCase())}
             placeholder="VD: 1234 hoặc A0888"
-            className="min-w-0 flex-1 rounded-xl border border-[#E8E6DF] bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#111418] focus:border-[#E94E24] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-[#DFDCD3] bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#111418] focus:border-[#C93B14] focus:outline-none"
           />
           <button
             type="submit"
@@ -653,7 +653,7 @@ export default function App() {
             <span>Tìm</span>
           </button>
         </div>
-        <p className="text-[10px] leading-snug text-[#5A6270]">
+        <p className="text-[10px] leading-snug text-[#4B5360]">
           Tìm riêng theo số BIB hoặc kết hợp cùng ảnh selfie để không sót ảnh đeo kính/ngược sáng.
         </p>
       </form>
@@ -664,11 +664,11 @@ export default function App() {
   const renderThresholdControl = () => (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[#E94E24]" />
+        <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#4B5360]">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#C93B14]" />
           Độ chính xác
         </span>
-        <span className="rounded-md bg-[#FFF1EC] px-2 py-0.5 text-xs font-bold tabular-nums text-[#CC3D16]">
+        <span className="rounded-md bg-[#FFF1EC] px-2 py-0.5 text-xs font-bold tabular-nums text-[#B8330F]">
           {threshold.toFixed(2)}
         </span>
       </div>
@@ -684,7 +684,7 @@ export default function App() {
         className="threshold-slider w-full"
       />
 
-      <div className="flex items-center justify-between text-[11px] text-[#5A6270]">
+      <div className="flex items-center justify-between text-[11px] text-[#4B5360]">
         <span>0.30</span>
         <span className="font-semibold text-[#111418]">{getThresholdLabel(threshold)}</span>
         <span>0.75</span>
@@ -732,10 +732,10 @@ export default function App() {
       {unlockedAlbum &&
         unlockedAlbum.visibility === 'unlisted' &&
         selectedAlbum === unlockedAlbum.name && (
-          <div className="rounded-2xl border border-[#E94E24]/30 bg-[#FFF8F5] p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+          <div className="rounded-2xl border border-[#C93B14]/30 bg-[#FFF8F5] p-4 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-extrabold text-[#CC3D16]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-extrabold text-[#B8330F]">
                   <Link2 className="h-3 w-3" />
                   Giải nội bộ (Link riêng)
                 </span>
@@ -764,20 +764,20 @@ export default function App() {
                 className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
               >
                 <div className="relative flex-1">
-                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#4B5360]" />
                   <input
                     type="password"
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder="Nhập Mã PIN / mật khẩu giải để mở khóa tìm ảnh..."
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-9 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                    className="w-full rounded-xl border border-[#DFDCD3] bg-white py-2 pr-3 pl-9 text-xs font-semibold text-[#111418] focus:border-[#C93B14] focus:outline-none"
                   />
                 </div>
                 {selfie && (
                   <button
                     type="submit"
                     disabled={isSearching || !passcode.trim()}
-                    className="cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#CC3D16] disabled:opacity-50"
+                    className="cursor-pointer rounded-xl bg-[#C93B14] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#B8330F] disabled:opacity-50"
                   >
                     Xác nhận &amp; tìm ảnh
                   </button>
@@ -788,15 +788,15 @@ export default function App() {
         )}
 
       {viewer && albums.some((a) => a.visibility === 'private') && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2 text-[11px] text-[#5A6270]">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DFDCD3] bg-white px-3.5 py-2 text-[11px] text-[#4B5360]">
           <span className="flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-[#E94E24]" />
+            <Lock className="h-3.5 w-3.5 text-[#C93B14]" />
             <span>
               Đang đăng nhập nội bộ <strong className="text-[#111418]">@{viewer.username}</strong>{' '}
               — hiển thị thêm các giải Riêng tư của bạn.
             </span>
           </span>
-          <a href="/admin" className="shrink-0 font-bold text-[#E94E24] hover:underline">
+          <a href="/admin" className="shrink-0 font-bold text-[#C93B14] hover:underline">
             Quản trị →
           </a>
         </div>
@@ -828,20 +828,20 @@ export default function App() {
       {!isSearching && hasSearched && !errorMessage && (
         <section aria-label="Kết quả ảnh chạy bộ" className="space-y-3.5">
           {/* Toolbar kết quả + Chọn nhiều ảnh + Sắp xếp */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD3] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
             <div>
               <h2 className="text-sm font-extrabold text-[#111418] sm:text-base">
                 {sortedResults.length > 0 ? (
                   <>
                     Tìm thấy{' '}
-                    <span className="tabular-nums text-[#E94E24]">{sortedResults.length}</span>{' '}
+                    <span className="tabular-nums text-[#C93B14]">{sortedResults.length}</span>{' '}
                     ảnh chạy bộ của bạn
                   </>
                 ) : (
                   'Chưa tìm thấy ảnh khớp'
                 )}
               </h2>
-              <p className="text-[11px] text-[#5A6270]">
+              <p className="text-[11px] text-[#4B5360]">
                 Giải: <strong className="text-[#111418]">{selectedAlbumLabel}</strong> • Mức{' '}
                 <span className="tabular-nums">{threshold.toFixed(2)}</span>
                 {sortedResults.length > visibleResults.length && (
@@ -884,7 +884,7 @@ export default function App() {
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     selectMode
                       ? 'bg-[#111418] text-white'
-                      : 'border border-[#E94E24]/35 bg-[#FFF1EC] text-[#CC3D16] hover:bg-[#E94E24] hover:text-white'
+                      : 'border border-[#C93B14]/35 bg-[#FFF1EC] text-[#B8330F] hover:bg-[#C93B14] hover:text-white'
                   }`}
                 >
                   <CheckSquare className="h-3.5 w-3.5" />
@@ -893,7 +893,7 @@ export default function App() {
 
                 {sortedResults.length > 1 && (
                   <div className="flex items-center gap-1.5">
-                    <ArrowUpDown className="h-3.5 w-3.5 text-[#5A6270]" />
+                    <ArrowUpDown className="h-3.5 w-3.5 text-[#4B5360]" />
                     <select
                       aria-label="Sắp xếp kết quả"
                       value={sortMode}
@@ -901,7 +901,7 @@ export default function App() {
                         setSortMode(e.target.value as SortMode);
                         setVisibleCount(PAGE_SIZE);
                       }}
-                      className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                      className="cursor-pointer rounded-lg border border-[#DFDCD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#111418] focus:border-[#C93B14] focus:outline-none"
                     >
                       <option value="score">Độ khớp cao nhất</option>
                       <option value="time_asc">Thời gian: Sớm → Muộn</option>
@@ -917,7 +917,7 @@ export default function App() {
           {showPostDownloadDonateHint && activeAlbumDonate && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-200 bg-gradient-to-r from-[#FFF8EB] to-[#FFF4EE] px-4 py-3 text-xs text-[#111418]">
               <div className="flex items-center gap-2">
-                <Coffee className="h-4 w-4 shrink-0 text-[#E94E24]" />
+                <Coffee className="h-4 w-4 shrink-0 text-[#C93B14]" />
                 <span>
                   Thích ảnh đẹp từ giải <strong>{activeAlbumDonate.albumLabel}</strong>? Mời ekip
                   nhiếp ảnh gia một ly cà phê tiếp sức nhé!
@@ -930,14 +930,14 @@ export default function App() {
                     setDonateModalTarget(activeAlbumDonate);
                     setShowPostDownloadDonateHint(false);
                   }}
-                  className="cursor-pointer rounded-lg bg-[#E94E24] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#CC3D16]"
+                  className="cursor-pointer rounded-lg bg-[#C93B14] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#B8330F]"
                 >
                   Mở mã VietQR
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPostDownloadDonateHint(false)}
-                  className="cursor-pointer rounded-lg border border-[#E8E6DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5A6270] hover:bg-[#F8F7F4]"
+                  className="cursor-pointer rounded-lg border border-[#DFDCD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#4B5360] hover:bg-[#F8F7F4]"
                 >
                   Để sau
                 </button>
@@ -974,13 +974,13 @@ export default function App() {
               />
 
               {visibleCount < sortedResults.length && (
-                <div className="flex flex-col items-center justify-between gap-2.5 rounded-2xl border border-[#E8E6DF] bg-white px-4 py-3.5 sm:flex-row">
-                  <p className="text-xs text-[#5A6270]">
+                <div className="flex flex-col items-center justify-between gap-2.5 rounded-2xl border border-[#DFDCD3] bg-white px-4 py-3.5 sm:flex-row">
+                  <p className="text-xs text-[#4B5360]">
                     Đang hiển thị{' '}
                     <strong className="tabular-nums text-[#111418]">{visibleResults.length}</strong>{' '}
                     / <strong className="tabular-nums text-[#111418]">{sortedResults.length}</strong>{' '}
                     ảnh (còn{' '}
-                    <span className="tabular-nums font-semibold text-[#E94E24]">
+                    <span className="tabular-nums font-semibold text-[#C93B14]">
                       {sortedResults.length - visibleResults.length}
                     </span>{' '}
                     ảnh)
@@ -991,7 +991,7 @@ export default function App() {
                       onClick={() =>
                         setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, sortedResults.length))
                       }
-                      className="cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#CC3D16]"
+                      className="cursor-pointer rounded-xl bg-[#C93B14] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#B8330F]"
                     >
                       Xem thêm{' '}
                       {Math.min(PAGE_SIZE, sortedResults.length - visibleResults.length)} ảnh
@@ -999,7 +999,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setVisibleCount(sortedResults.length)}
-                      className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] transition hover:bg-[#F1EFE9]"
+                      className="cursor-pointer rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-bold text-[#111418] transition hover:bg-[#F1EFE9]"
                     >
                       Hiển thị tất cả ({sortedResults.length})
                     </button>
@@ -1008,14 +1008,14 @@ export default function App() {
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white px-5 py-12 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F8F7F4] text-[#5A6270]">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white px-5 py-12 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F8F7F4] text-[#4B5360]">
                 <SearchX className="h-6 w-6" />
               </div>
               <p className="text-base font-extrabold text-[#111418]">
                 Không tìm thấy ảnh khớp ở mức {threshold.toFixed(2)}
               </p>
-              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#5A6270] sm:text-sm">
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#4B5360] sm:text-sm">
                 Hãy thử kéo độ chính xác xuống khoảng{' '}
                 <strong className="text-[#111418]">0.35 – 0.40</strong> hoặc chụp lại một tấm
                 selfie nhìn thẳng, tháo kính râm.
@@ -1042,47 +1042,47 @@ export default function App() {
       {/* Trạng thái chào mừng khi chưa tìm kiếm */}
       {!hasSearched && !isSearching && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#E8E6DF] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-7">
+          <div className="rounded-2xl border border-[#DFDCD3] bg-white p-5 shadow-[0_1px_3px_rgba(17,20,24,0.04)] sm:p-7">
             <div className="max-w-xl space-y-2">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#E94E24]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#C93B14]">
                 RunROOE • Tìm ảnh chạy bộ AI
               </p>
               <h2 className="text-2xl font-extrabold tracking-tight text-[#111418] sm:text-3xl">
                 Chụp 1 tấm selfie, nhận ngay toàn bộ khoảnh khắc về đích
               </h2>
-              <p className="text-sm leading-relaxed text-[#5A6270]">
+              <p className="text-sm leading-relaxed text-[#4B5360]">
                 Hệ thống tự động nhận diện khuôn mặt trong kho ảnh giải chạy và trả link tải ảnh gốc
                 chất lượng cao trực tiếp từ Google Drive — hoàn toàn miễn phí, không cần đăng nhập.
               </p>
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+              <div className="rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#C93B14]">
                   <Camera className="h-4 w-4" />
                 </div>
                 <p className="text-xs font-extrabold text-[#111418]">1. Chụp rõ mặt</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#4B5360]">
                   Nhìn thẳng camera, tháo kính râm hoặc khẩu trang để AI nhận diện chuẩn nhất.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+              <div className="rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#C93B14]">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <p className="text-xs font-extrabold text-[#111418]">2. Lọc trong 3 giây</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#4B5360]">
                   Ảnh selfie tự nén siêu nhẹ để xử lý nhanh và không hề bị lưu lại trên máy chủ.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-3.5">
-                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#E94E24]">
+              <div className="rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-3.5">
+                <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF1EC] text-[#C93B14]">
                   <Download className="h-4 w-4" />
                 </div>
                 <p className="text-xs font-extrabold text-[#111418]">3. Tải ảnh gốc Full HD</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#5A6270]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#4B5360]">
                   Bấm vào ảnh để phóng to kiểm tra và tải bản gốc nguyên chất lượng từ Google Drive.
                 </p>
               </div>
@@ -1091,14 +1091,14 @@ export default function App() {
 
           {/* Danh sách nhanh giải chạy (cả Mobile & Desktop) */}
           {albums.length > 0 && (
-            <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
+            <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#111418]">
-                  <Trophy className="h-4 w-4 text-[#E94E24]" />
+                  <Trophy className="h-4 w-4 text-[#C93B14]" />
                   <span>Các giải chạy đã sẵn sàng ({albums.length})</span>
                 </h3>
                 {totalPhotos > 0 && (
-                  <span className="text-xs font-semibold tabular-nums text-[#5A6270]">
+                  <span className="text-xs font-semibold tabular-nums text-[#4B5360]">
                     Tổng {totalPhotos.toLocaleString('vi-VN')} ảnh
                   </span>
                 )}
@@ -1114,8 +1114,8 @@ export default function App() {
                       onClick={() => handleSelectAlbum(alb.name)}
                       className={`group flex cursor-pointer flex-col overflow-hidden rounded-2xl border text-left transition ${
                         active
-                          ? 'border-[#E94E24] bg-[#FFF1EC]/60 ring-1 ring-[#E94E24]/30'
-                          : 'border-[#E8E6DF] bg-[#FAF9F6] hover:border-[#D5D2C9] hover:bg-white'
+                          ? 'border-[#C93B14] bg-[#FFF1EC]/60 ring-1 ring-[#E94E24]/30'
+                          : 'border-[#DFDCD3] bg-[#FAF9F6] hover:border-[#D5D2C9] hover:bg-white'
                       }`}
                     >
                       {alb.cover_image_url && (
@@ -1132,10 +1132,10 @@ export default function App() {
                       <div className="flex w-full items-center justify-between gap-2 p-3.5">
                         <div className="min-w-0">
                           <p className="flex items-center gap-1 truncate text-xs font-extrabold text-[#111418]">
-                            {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />}
+                            {alb.is_pinned && <Pin className="h-3 w-3 shrink-0 text-[#C93B14]" />}
                             <span className="truncate">{alb.display_name || alb.name}</span>
                           </p>
-                          <p className="mt-0.5 text-[11px] tabular-nums text-[#5A6270]">
+                          <p className="mt-0.5 text-[11px] tabular-nums text-[#4B5360]">
                             {alb.event_date ? `${alb.event_date}${countText ? ' • ' : ''}` : ''}
                             {countText}
                           </p>
@@ -1143,8 +1143,8 @@ export default function App() {
                         <span
                           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
                             active
-                              ? 'bg-[#E94E24] text-white'
-                              : 'bg-white text-[#5A6270] border border-[#E8E6DF]'
+                              ? 'bg-[#C93B14] text-white'
+                              : 'bg-white text-[#4B5360] border border-[#DFDCD3]'
                           }`}
                         >
                           {active ? (
@@ -1178,7 +1178,7 @@ export default function App() {
   if (maintenanceMode && !viewer) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F8F7F4] px-4 py-12 text-[#111418]">
-        <div className="w-full max-w-md rounded-3xl border border-[#E8E6DF] bg-white p-7 text-center shadow-[0_12px_36px_rgba(17,20,24,0.06)]">
+        <div className="w-full max-w-md rounded-3xl border border-[#DFDCD3] bg-white p-7 text-center shadow-[0_12px_36px_rgba(17,20,24,0.06)]">
           <div className="mx-auto mb-4 flex justify-center">
             <BrandLogo subtitle="Tìm ảnh chạy bộ miễn phí" />
           </div>
@@ -1188,7 +1188,7 @@ export default function App() {
           <h1 className="text-xl font-extrabold text-[#111418]">
             Hệ thống đang bảo trì nâng cấp
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5A6270]">
+          <p className="mt-2 text-sm leading-relaxed text-[#4B5360]">
             RunROOE đang tạm bảo trì để nâng cấp tốc độ tìm ảnh và bổ sung giải chạy mới. Vui lòng
             quay lại sau ít phút!
           </p>
@@ -1196,13 +1196,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full cursor-pointer rounded-xl bg-[#E94E24] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#CC3D16]"
+              className="w-full cursor-pointer rounded-xl bg-[#C93B14] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#B8330F]"
             >
               Tải lại trang
             </button>
             <a
               href="/admin"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] px-4 py-2.5 text-xs font-bold text-[#5A6270] hover:text-[#111418]"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] px-4 py-2.5 text-xs font-bold text-[#4B5360] hover:text-[#111418]"
             >
               <Shield className="h-3.5 w-3.5" />
               <span>Đăng nhập Quản trị / Nhiếp ảnh gia</span>
@@ -1217,8 +1217,8 @@ export default function App() {
     <div className="min-h-dvh bg-[#F8F7F4] text-[#111418]">
       {/* ================= DESKTOP SHELL (Fixed Left Sidebar + Right Gallery) ================= */}
       <div className="hidden lg:flex lg:min-h-dvh">
-        <aside className="sticky top-0 flex h-dvh w-[348px] shrink-0 flex-col border-r border-[#E8E6DF] bg-white">
-          <div className="flex h-16 items-center justify-between border-b border-[#E8E6DF] px-5">
+        <aside className="sticky top-0 flex h-dvh w-[348px] shrink-0 flex-col border-r border-[#DFDCD3] bg-white">
+          <div className="flex h-16 items-center justify-between border-b border-[#DFDCD3] px-5">
             <a href="/" className="focus:outline-none">
               <BrandLogo subtitle="Tìm ảnh chạy bộ miễn phí" />
             </a>
@@ -1246,12 +1246,12 @@ export default function App() {
             {/* Chọn giải chạy trên Desktop Sidebar */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5A6270]">
-                  <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#4B5360]">
+                  <Trophy className="h-3.5 w-3.5 text-[#C93B14]" />
                   <span>Giải chạy / Album</span>
                 </p>
                 {albums.length > 0 && (
-                  <span className="text-[11px] font-semibold tabular-nums text-[#5A6270]">
+                  <span className="text-[11px] font-semibold tabular-nums text-[#4B5360]">
                     {albums.length} giải
                   </span>
                 )}
@@ -1259,13 +1259,13 @@ export default function App() {
 
               {albums.length >= 6 && (
                 <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#4B5360]" />
                   <input
                     type="text"
                     value={albumSearchQuery}
                     onChange={(e) => setAlbumSearchQuery(e.target.value)}
                     placeholder="Tìm nhanh tên giải..."
-                    className="w-full rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] py-1.5 pr-3 pl-8 text-xs text-[#111418] focus:border-[#E94E24] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] py-1.5 pr-3 pl-8 text-xs text-[#111418] focus:border-[#C93B14] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
@@ -1276,7 +1276,7 @@ export default function App() {
                     {[0, 1, 2].map((i) => (
                       <div
                         key={i}
-                        className="flex items-center gap-2.5 rounded-xl border border-[#E8E6DF] bg-[#FAF9F6] p-2.5"
+                        className="flex items-center gap-2.5 rounded-xl border border-[#DFDCD3] bg-[#FAF9F6] p-2.5"
                       >
                         <div className="skeleton-shimmer h-9 w-12 shrink-0 rounded-lg" />
                         <div className="min-w-0 flex-1 space-y-1.5">
@@ -1295,14 +1295,14 @@ export default function App() {
                         className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
                           selectedAlbum === 'all'
                             ? 'bg-[#111418] text-white'
-                            : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
+                            : 'border border-[#DFDCD3] bg-[#FAF9F6] text-[#111418] hover:bg-[#F1EFE9]'
                         }`}
                       >
                         <span>Tất cả giải chạy</span>
                         {totalPhotos > 0 && (
                           <span
                             className={`tabular-nums text-[11px] ${
-                              selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                              selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#4B5360]'
                             }`}
                           >
                             {totalPhotos.toLocaleString('vi-VN')} ảnh
@@ -1320,8 +1320,8 @@ export default function App() {
                           onClick={() => handleSelectAlbum(alb.name)}
                           className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition ${
                             isActive
-                              ? 'bg-[#FFF1EC] font-bold text-[#CC3D16] ring-1 ring-[#E94E24]/40'
-                              : 'border border-[#E8E6DF] bg-white text-[#111418] hover:bg-[#FAF9F6]'
+                              ? 'bg-[#FFF1EC] font-bold text-[#B8330F] ring-1 ring-[#E94E24]/40'
+                              : 'border border-[#DFDCD3] bg-white text-[#111418] hover:bg-[#FAF9F6]'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
@@ -1331,31 +1331,31 @@ export default function App() {
                                 alt={alb.display_name || alb.name}
                                 referrerPolicy="no-referrer"
                                 loading="lazy"
-                                className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                                className="h-9 w-12 shrink-0 rounded-lg border border-[#DFDCD3] object-cover"
                               />
                             )}
                             <span className="min-w-0">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 {alb.is_pinned && (
-                                  <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                                  <Pin className="h-3 w-3 shrink-0 text-[#C93B14]" />
                                 )}
                                 {alb.visibility === 'private' && (
-                                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#4B5360]" />
                                 )}
                                 {alb.visibility === 'unlisted' && (
-                                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
                                 )}
                                 <span className="truncate">{alb.display_name || alb.name}</span>
                               </span>
                               {alb.event_date && (
-                                <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                                <span className="block text-[10px] font-normal tabular-nums text-[#4B5360]">
                                   {alb.event_date}
                                 </span>
                               )}
                             </span>
                           </span>
                           {formatAlbumCount(alb, true) && (
-                            <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
+                            <span className="shrink-0 text-[11px] tabular-nums text-[#4B5360]">
                               {formatAlbumCount(alb, true)}
                             </span>
                           )}
@@ -1367,10 +1367,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="border-t border-[#E8E6DF] pt-4">{renderThresholdControl()}</div>
+            <div className="border-t border-[#DFDCD3] pt-4">{renderThresholdControl()}</div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-[#E8E6DF] bg-[#FAF9F6] px-5 py-3 text-[11px] text-[#5A6270]">
+          <div className="flex items-center justify-between border-t border-[#DFDCD3] bg-[#FAF9F6] px-5 py-3 text-[11px] text-[#4B5360]">
             <a
               href="mailto:lienhe@1a.com.vn"
               className="hover:text-[#111418] hover:underline"
@@ -1379,7 +1379,7 @@ export default function App() {
             </a>
             <a
               href="/admin"
-              className="inline-flex items-center gap-1 font-bold text-[#111418] hover:text-[#E94E24]"
+              className="inline-flex items-center gap-1 font-bold text-[#111418] hover:text-[#C93B14]"
             >
               <Shield className="h-3.5 w-3.5" />
               <span>Quản trị</span>
@@ -1392,7 +1392,7 @@ export default function App() {
 
       {/* ================= MOBILE SHELL (Top Bar + Card Content + 3-Tab Bottom Nav) ================= */}
       <div className="flex min-h-dvh flex-col lg:hidden">
-        <header className="sticky top-0 z-30 border-b border-[#E8E6DF] bg-[#F8F7F4]/92 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-[#DFDCD3] bg-[#F8F7F4]/92 backdrop-blur-md">
           <div className="flex h-14 items-center justify-between gap-2 px-4">
             <a href="/" className="focus:outline-none">
               <BrandLogo size="sm" subtitle="Tìm ảnh chạy bộ" />
@@ -1400,13 +1400,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileTab('albums')}
-              className="inline-flex max-w-[180px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E8E6DF] bg-white px-3 py-1.5 text-[11px] font-bold text-[#111418] shadow-[0_1px_2px_rgba(17,20,24,0.03)]"
+              className="inline-flex max-w-[180px] cursor-pointer items-center gap-1.5 rounded-full border border-[#DFDCD3] bg-white px-3 py-1.5 text-[11px] font-bold text-[#111418] shadow-[0_1px_2px_rgba(17,20,24,0.03)]"
             >
-              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
               <span className="truncate">
                 {albumsLoaded || albums.length > 0 ? selectedAlbumLabel : 'Đang tải...'}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#4B5360]" />
             </button>
           </div>
         </header>
@@ -1415,14 +1415,14 @@ export default function App() {
           {mobileTab === 'search' && (
             <div className="space-y-3.5">
               {/* Bước 1 trên Mobile: Chọn Giải chạy / Album rõ ràng ngay đầu trang */}
-              <div className="overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-[0_1px_3px_rgba(17,20,24,0.04)]">
                 <div className="flex items-center justify-between border-b border-[#F1EFE9] bg-[#FAF9F6] px-3.5 py-2">
-                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#5A6270]">
-                    <Trophy className="h-3.5 w-3.5 text-[#E94E24]" />
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#4B5360]">
+                    <Trophy className="h-3.5 w-3.5 text-[#C93B14]" />
                     <span>Giải chạy / Album</span>
                   </span>
                   {albums.length > 0 && (
-                    <span className="text-[11px] font-semibold tabular-nums text-[#5A6270]">
+                    <span className="text-[11px] font-semibold tabular-nums text-[#4B5360]">
                       {albums.length} giải
                     </span>
                   )}
@@ -1449,10 +1449,10 @@ export default function App() {
                             src={selectedAlbumMeta.cover_image_url}
                             alt={selectedAlbumLabel}
                             referrerPolicy="no-referrer"
-                            className="h-11 w-14 shrink-0 rounded-xl border border-[#E8E6DF] object-cover"
+                            className="h-11 w-14 shrink-0 rounded-xl border border-[#DFDCD3] object-cover"
                           />
                         ) : (
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#E94E24]">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#C93B14]">
                             <Trophy className="h-5 w-5" />
                           </span>
                         )}
@@ -1460,7 +1460,7 @@ export default function App() {
                           <p className="truncate text-sm font-extrabold text-[#111418]">
                             {selectedAlbumLabel}
                           </p>
-                          <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#5A6270]">
+                          <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#4B5360]">
                             {selectedAlbum === 'all'
                               ? `${albums.length} giải${totalPhotos > 0 ? ` • ${totalPhotos.toLocaleString('vi-VN')} ảnh` : ''}`
                               : selectedAlbumMeta
@@ -1475,7 +1475,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#E94E24]/30 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#CC3D16]">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#C93B14]/30 bg-[#FFF1EC] px-2.5 py-1.5 text-[11px] font-bold text-[#B8330F]">
                         <span>Đổi giải</span>
                         <ChevronDown
                           className={`h-3.5 w-3.5 transition-transform ${
@@ -1486,16 +1486,16 @@ export default function App() {
                     </button>
 
                     {mobileAlbumPickerOpen && (
-                      <div className="space-y-1.5 border-t border-[#E8E6DF] bg-[#FAF9F6] p-3">
+                      <div className="space-y-1.5 border-t border-[#DFDCD3] bg-[#FAF9F6] p-3">
                         {albums.length >= 6 && (
                           <div className="relative mb-2">
-                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#5A6270]" />
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#4B5360]" />
                             <input
                               type="text"
                               value={albumSearchQuery}
                               onChange={(e) => setAlbumSearchQuery(e.target.value)}
                               placeholder="Tìm nhanh tên giải..."
-                              className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2 pr-3 pl-8 text-xs text-[#111418] focus:border-[#E94E24] focus:outline-none"
+                              className="w-full rounded-xl border border-[#DFDCD3] bg-white py-2 pr-3 pl-8 text-xs text-[#111418] focus:border-[#C93B14] focus:outline-none"
                             />
                           </div>
                         )}
@@ -1510,14 +1510,14 @@ export default function App() {
                             className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
                               selectedAlbum === 'all'
                                 ? 'bg-[#111418] text-white'
-                                : 'border border-[#E8E6DF] bg-white text-[#111418]'
+                                : 'border border-[#DFDCD3] bg-white text-[#111418]'
                             }`}
                           >
                             <span>Tất cả giải chạy</span>
                             {totalPhotos > 0 && (
                               <span
                                 className={`tabular-nums text-[11px] ${
-                                  selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                                  selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#4B5360]'
                                 }`}
                               >
                                 {totalPhotos.toLocaleString('vi-VN')} ảnh
@@ -1540,8 +1540,8 @@ export default function App() {
                                 }}
                                 className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                                   isActive
-                                    ? 'border-[#E94E24] bg-[#FFF1EC] font-bold text-[#CC3D16]'
-                                    : 'border-[#E8E6DF] bg-white font-semibold text-[#111418]'
+                                    ? 'border-[#C93B14] bg-[#FFF1EC] font-bold text-[#B8330F]'
+                                    : 'border-[#DFDCD3] bg-white font-semibold text-[#111418]'
                                 }`}
                               >
                                 <span className="flex min-w-0 items-center gap-2.5">
@@ -1551,27 +1551,27 @@ export default function App() {
                                       alt={alb.display_name || alb.name}
                                       referrerPolicy="no-referrer"
                                       loading="lazy"
-                                      className="h-9 w-12 shrink-0 rounded-lg border border-[#E8E6DF] object-cover"
+                                      className="h-9 w-12 shrink-0 rounded-lg border border-[#DFDCD3] object-cover"
                                     />
                                   )}
                                   <span className="min-w-0">
                                     <span className="flex items-center gap-1 truncate">
                                       {alb.is_pinned && (
-                                        <Pin className="h-3 w-3 shrink-0 text-[#E94E24]" />
+                                        <Pin className="h-3 w-3 shrink-0 text-[#C93B14]" />
                                       )}
                                       <span className="truncate">
                                         {alb.display_name || alb.name}
                                       </span>
                                     </span>
                                     {alb.event_date && (
-                                      <span className="block text-[10px] font-normal tabular-nums text-[#5A6270]">
+                                      <span className="block text-[10px] font-normal tabular-nums text-[#4B5360]">
                                         {alb.event_date}
                                       </span>
                                     )}
                                   </span>
                                 </span>
                                 {countText && (
-                                  <span className="shrink-0 text-[11px] tabular-nums text-[#5A6270]">
+                                  <span className="shrink-0 text-[11px] tabular-nums text-[#4B5360]">
                                     {countText}
                                   </span>
                                 )}
@@ -1598,20 +1598,20 @@ export default function App() {
               {renderBibSearchBox()}
 
               {/* Tùy chỉnh Độ chính xác nhận diện (tách riêng, rõ ràng, không còn ghi "Bộ lọc") */}
-              <div className="rounded-2xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
+              <div className="rounded-2xl border border-[#DFDCD3] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,20,24,0.03)]">
                 <button
                   type="button"
                   onClick={() => setMobilePrecisionOpen((o) => !o)}
                   className="flex w-full cursor-pointer items-center justify-between text-xs font-bold text-[#111418]"
                 >
                   <span className="flex items-center gap-2">
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#E94E24]" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#C93B14]" />
                     <span>Độ chính xác nhận diện</span>
-                    <span className="rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[11px] tabular-nums text-[#CC3D16]">
+                    <span className="rounded bg-[#FFF1EC] px-1.5 py-0.5 text-[11px] tabular-nums text-[#B8330F]">
                       {threshold.toFixed(2)}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5A6270]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4B5360]">
                     <span>Tùy chỉnh</span>
                     <ChevronDown
                       className={`h-4 w-4 transition-transform ${
@@ -1622,7 +1622,7 @@ export default function App() {
                 </button>
 
                 {mobilePrecisionOpen && (
-                  <div className="mt-3 border-t border-[#E8E6DF] pt-3">
+                  <div className="mt-3 border-t border-[#DFDCD3] pt-3">
                     {renderThresholdControl()}
                   </div>
                 )}
@@ -1636,7 +1636,7 @@ export default function App() {
             <div className="space-y-3">
               <div>
                 <h1 className="text-lg font-extrabold text-[#111418]">Chọn giải chạy / Album</h1>
-                <p className="text-xs text-[#5A6270]">
+                <p className="text-xs text-[#4B5360]">
                   {allowAllAlbums
                     ? 'Chọn một giải chạy để lọc nhanh hơn hoặc chọn "Tất cả giải chạy".'
                     : 'Chọn giải chạy bạn đã tham gia để tìm toàn bộ ảnh của mình.'}
@@ -1650,21 +1650,21 @@ export default function App() {
                   className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-4 text-left transition ${
                     selectedAlbum === 'all'
                       ? 'border-[#111418] bg-[#111418] text-white'
-                      : 'border-[#E8E6DF] bg-white text-[#111418]'
+                      : 'border-[#DFDCD3] bg-white text-[#111418]'
                   }`}
                 >
                   <div>
                     <p className="text-sm font-extrabold">Tất cả giải chạy</p>
                     <p
                       className={`mt-0.5 text-xs tabular-nums ${
-                        selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#5A6270]'
+                        selectedAlbum === 'all' ? 'text-neutral-300' : 'text-[#4B5360]'
                       }`}
                     >
                       {albums.length} giải
                       {totalPhotos > 0 ? ` • ${totalPhotos.toLocaleString('vi-VN')} ảnh` : ''}
                     </p>
                   </div>
-                  {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#E94E24]" />}
+                  {selectedAlbum === 'all' && <Check className="h-5 w-5 text-[#C93B14]" />}
                 </button>
               )}
 
@@ -1678,8 +1678,8 @@ export default function App() {
                     onClick={() => handleSelectAlbum(alb.name, true)}
                     className={`flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border text-left shadow-[0_1px_2px_rgba(17,20,24,0.04)] transition ${
                       active
-                        ? 'border-[#E94E24] bg-[#FFF1EC]/60'
-                        : 'border-[#E8E6DF] bg-white'
+                        ? 'border-[#C93B14] bg-[#FFF1EC]/60'
+                        : 'border-[#DFDCD3] bg-white'
                     }`}
                   >
                     {alb.cover_image_url && (
@@ -1696,23 +1696,23 @@ export default function App() {
                     <div className="flex w-full items-center justify-between p-4">
                       <div className="min-w-0 pr-3">
                         <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#111418]">
-                          {alb.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />}
+                          {alb.is_pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />}
                           {alb.visibility === 'private' && (
-                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#5A6270]" />
+                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#4B5360]" />
                           )}
                           {alb.visibility === 'unlisted' && (
-                            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E94E24]" />
+                            <Link2 className="h-3.5 w-3.5 shrink-0 text-[#C93B14]" />
                           )}
                           <span className="truncate">{alb.display_name || alb.name}</span>
                         </p>
-                        <p className="mt-0.5 text-xs tabular-nums text-[#5A6270]">
+                        <p className="mt-0.5 text-xs tabular-nums text-[#4B5360]">
                           {alb.event_date ? `${alb.event_date}${countText ? ' • ' : ''}` : ''}
                           {countText}
                         </p>
                       </div>
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                          active ? 'bg-[#E94E24] text-white' : 'bg-[#F8F7F4] text-[#5A6270]'
+                          active ? 'bg-[#C93B14] text-white' : 'bg-[#F8F7F4] text-[#4B5360]'
                         }`}
                       >
                         {active ? (
@@ -1732,40 +1732,40 @@ export default function App() {
             <div className="space-y-3">
               <div>
                 <h1 className="text-lg font-extrabold text-[#111418]">Hướng dẫn tìm ảnh chuẩn</h1>
-                <p className="text-xs text-[#5A6270]">
+                <p className="text-xs text-[#4B5360]">
                   Mẹo giúp RunROOE tìm đủ toàn bộ ảnh chạy bộ của bạn trong 3 giây.
                 </p>
               </div>
 
               <div className="space-y-2.5">
-                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
-                    <Camera className="h-4 w-4 text-[#E94E24]" />
+                    <Camera className="h-4 w-4 text-[#C93B14]" />
                     Chụp selfie nhìn thẳng, bỏ kính râm
                   </div>
-                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                  <p className="text-xs leading-relaxed text-[#4B5360]">
                     Ảnh chụp rõ 2 mắt và không bị ngược sáng sẽ giúp AI trích xuất đặc trưng khuôn
                     mặt chính xác nhất.
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
-                    <SlidersHorizontal className="h-4 w-4 text-[#E94E24]" />
+                    <SlidersHorizontal className="h-4 w-4 text-[#C93B14]" />
                     Cách chỉnh thanh Độ chính xác
                   </div>
-                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                  <p className="text-xs leading-relaxed text-[#4B5360]">
                     Mặc định <strong>0.45</strong> là mức cân bằng. Nếu bạn đeo mũ lưỡi trai hoặc
                     chạy góc nghiêng bị thiếu ảnh, hãy giảm xuống <strong>0.35 – 0.40</strong>.
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+                <div className="rounded-2xl border border-[#DFDCD3] bg-white p-4">
                   <div className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-[#111418]">
-                    <Sun className="h-4 w-4 text-[#E94E24]" />
+                    <Sun className="h-4 w-4 text-[#C93B14]" />
                     Tải ảnh gốc không giảm chất lượng
                   </div>
-                  <p className="text-xs leading-relaxed text-[#5A6270]">
+                  <p className="text-xs leading-relaxed text-[#4B5360]">
                     Ảnh xem trên lưới là bản nén siêu nhẹ. Hãy bấm vào ảnh → bấm nút{' '}
                     <strong>&ldquo;Tải ảnh gốc&rdquo;</strong> để tải file chất lượng nguyên bản từ
                     Google Drive.
@@ -1774,13 +1774,13 @@ export default function App() {
 
                 <a
                   href="/admin"
-                  className="flex items-center justify-between rounded-2xl border border-[#E8E6DF] bg-white p-4 text-xs font-bold text-[#111418]"
+                  className="flex items-center justify-between rounded-2xl border border-[#DFDCD3] bg-white p-4 text-xs font-bold text-[#111418]"
                 >
                   <span className="flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-[#E94E24]" />
+                    <Shield className="h-4 w-4 text-[#C93B14]" />
                     Dành cho BTC / Nhiếp ảnh gia (Trang quản trị)
                   </span>
-                  <ChevronRight className="h-4 w-4 text-[#5A6270]" />
+                  <ChevronRight className="h-4 w-4 text-[#4B5360]" />
                 </a>
               </div>
             </div>
@@ -1790,14 +1790,14 @@ export default function App() {
         {/* Mobile Fixed Bottom Navigation (3 Tabs) */}
         <nav
           aria-label="Điều hướng chính"
-          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E6DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#DFDCD3] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
         >
           <div className="grid h-16 grid-cols-3">
             <button
               type="button"
               onClick={() => setMobileTab('search')}
               className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
-                mobileTab === 'search' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+                mobileTab === 'search' ? 'text-[#C93B14]' : 'text-[#4B5360]'
               }`}
             >
               <ScanFace className="h-5 w-5" />
@@ -1808,7 +1808,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileTab('albums')}
               className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
-                mobileTab === 'albums' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+                mobileTab === 'albums' ? 'text-[#C93B14]' : 'text-[#4B5360]'
               }`}
             >
               <Trophy className="h-5 w-5" />
@@ -1819,7 +1819,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileTab('guide')}
               className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
-                mobileTab === 'guide' ? 'text-[#E94E24]' : 'text-[#5A6270]'
+                mobileTab === 'guide' ? 'text-[#C93B14]' : 'text-[#4B5360]'
               }`}
             >
               <BookOpen className="h-5 w-5" />

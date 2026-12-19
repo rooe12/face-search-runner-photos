@@ -66,7 +66,7 @@ export function AdminAuditTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-black tracking-tight text-[#111418]">Nhật ký thao tác</h1>
-          <p className="text-xs text-[#5A6270]">
+          <p className="text-xs text-[#4B5360]">
             Lưu vết các thao tác tạo/sửa/xóa giải, nạp hoặc xóa nguồn Drive, mời cộng tác và quản lý tài khoản.
           </p>
         </div>
@@ -75,7 +75,7 @@ export function AdminAuditTab({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2 text-xs font-bold text-[#111418] hover:bg-[#FAF9F6] disabled:opacity-50"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFDCD3] bg-white px-3.5 py-2 text-xs font-bold text-[#111418] hover:bg-[#FAF9F6] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           Làm mới
@@ -83,31 +83,31 @@ export function AdminAuditTab({
       </div>
 
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#5A6270]" />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4B5360]" />
         <input
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Tìm theo tài khoản (@username), tên giải, hành động hoặc chi tiết..."
-          className="w-full rounded-xl border border-[#E8E6DF] bg-white py-2.5 pr-4 pl-10 text-xs font-medium text-[#111418] focus:border-[#E94E24] focus:outline-none"
+          className="w-full rounded-xl border border-[#DFDCD3] bg-white py-2.5 pr-4 pl-10 text-xs font-medium text-[#111418] focus:border-[#C93B14] focus:outline-none"
         />
       </div>
 
       {loading && logs.length === 0 ? (
-        <div className="flex items-center justify-center rounded-2xl border border-[#E8E6DF] bg-white py-12 text-xs text-[#5A6270]">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#E94E24]" />
+        <div className="flex items-center justify-center rounded-2xl border border-[#DFDCD3] bg-white py-12 text-xs text-[#4B5360]">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#C93B14]" />
           Đang tải nhật ký thao tác...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#D8D5CC] bg-white px-6 py-10 text-center text-xs text-[#5A6270]">
-          <History className="mx-auto mb-2 h-7 w-7 text-[#5A6270]/50" />
+        <div className="rounded-2xl border border-dashed border-[#D8D5CC] bg-white px-6 py-10 text-center text-xs text-[#4B5360]">
+          <History className="mx-auto mb-2 h-7 w-7 text-[#4B5360]/50" />
           Chưa có bản ghi nhật ký nào phù hợp.
         </div>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-[#E8E6DF] bg-white lg:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-[#DFDCD3] bg-white lg:block">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E8E6DF] bg-[#FAF9F6] text-[11px] font-bold uppercase tracking-wide text-[#5A6270]">
+              <thead className="border-b border-[#DFDCD3] bg-[#FAF9F6] text-[11px] font-bold uppercase tracking-wide text-[#4B5360]">
                 <tr>
                   <th className="px-4 py-3">Thời gian</th>
                   <th className="px-4 py-3">Người thực hiện</th>
@@ -124,13 +124,13 @@ export function AdminAuditTab({
                   };
                   return (
                     <tr key={item.id} className="hover:bg-[#FAF9F6]/70">
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[11px] text-[#5A6270]">
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[11px] text-[#4B5360]">
                         {formatVnDateTime(item.created_at)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span className="font-bold text-[#111418]">@{item.actor_username}</span>
                         {item.actor_role && (
-                          <span className="ml-1.5 text-[10px] text-[#5A6270]">
+                          <span className="ml-1.5 text-[10px] text-[#4B5360]">
                             ({item.actor_role === 'super_admin' ? 'Admin' : 'CTV/Nhiếp ảnh'})
                           </span>
                         )}
@@ -145,7 +145,7 @@ export function AdminAuditTab({
                       <td className="max-w-[220px] truncate px-4 py-3 font-semibold text-[#111418]">
                         {item.target_label || '—'}
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-[#5A6270]">
+                      <td className="px-4 py-3 text-[11px] text-[#4B5360]">
                         {item.details || '—'}
                       </td>
                     </tr>
@@ -164,7 +164,7 @@ export function AdminAuditTab({
               return (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-[#E8E6DF] bg-white p-3.5 text-xs shadow-[0_1px_2px_rgba(17,20,24,0.03)]"
+                  className="rounded-2xl border border-[#DFDCD3] bg-white p-3.5 text-xs shadow-[0_1px_2px_rgba(17,20,24,0.03)]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -172,7 +172,7 @@ export function AdminAuditTab({
                     >
                       {meta.label}
                     </span>
-                    <span className="text-[10px] tabular-nums text-[#5A6270]">
+                    <span className="text-[10px] tabular-nums text-[#4B5360]">
                       {formatVnDateTime(item.created_at)}
                     </span>
                   </div>
@@ -181,7 +181,7 @@ export function AdminAuditTab({
                     {item.target_label ? ` → ${item.target_label}` : ''}
                   </p>
                   {item.details && (
-                    <p className="mt-0.5 text-[11px] text-[#5A6270]">{item.details}</p>
+                    <p className="mt-0.5 text-[11px] text-[#4B5360]">{item.details}</p>
                   )}
                 </div>
               );

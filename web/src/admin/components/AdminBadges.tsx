@@ -19,7 +19,7 @@ export function countValidDriveLinks(raw: string): number {
 export function StatusBadge({ status }: { status: 'queued' | 'indexing' | 'done' | 'error' }) {
   if (status === 'done') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#0D9459]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#097947]">
         <CheckCircle2 className="h-3 w-3" />
         Hoàn tất
       </span>
@@ -27,7 +27,7 @@ export function StatusBadge({ status }: { status: 'queued' | 'indexing' | 'done'
   }
   if (status === 'indexing' || status === 'queued') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-bold text-[#CC3D16]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF1EC] px-2.5 py-0.5 text-[11px] font-bold text-[#B8330F]">
         <Loader2 className="h-3 w-3 animate-spin" />
         {status === 'queued' ? 'Đang chờ' : 'Đang quét'}
       </span>
@@ -59,7 +59,7 @@ export function VisibilityBadge({ album }: { album: AdminAlbum }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2 py-0.5 text-[10px] font-bold text-[#0D9459]">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F7F0] px-2 py-0.5 text-[10px] font-bold text-[#097947]">
       <Globe className="h-2.5 w-2.5" />
       Công khai
     </span>

@@ -93,31 +93,31 @@ export function DonateModal({ isOpen, albumLabel, donate, onClose }: DonateModal
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="my-auto w-full max-w-md overflow-hidden rounded-3xl border border-[#E8E6DF] bg-white shadow-2xl"
+        className="my-auto w-full max-w-md overflow-hidden rounded-3xl border border-[#DFDCD3] bg-white shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#EFECE4] bg-gradient-to-r from-[#FFF6F2] to-[#FFFBF5] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E94E24] text-white shadow-sm">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#C93B14] text-white shadow-sm">
               <Coffee className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <h2 className="text-base font-extrabold text-[#111418]">Mời cà phê ekip</h2>
-              <p className="truncate text-xs font-medium text-[#5A6270]">{albumLabel}</p>
+              <p className="truncate text-xs font-medium text-[#4B5360]">{albumLabel}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng cửa sổ mời cà phê"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E8E6DF] bg-white text-[#5A6270] hover:bg-[#F8F7F4]"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#DFDCD3] bg-white text-[#4B5360] hover:bg-[#F8F7F4]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="space-y-4 p-5">
-          <p className="text-center text-xs leading-relaxed text-[#5A6270]">
+          <p className="text-center text-xs leading-relaxed text-[#4B5360]">
             {donate.message ||
               'Ảnh được chia sẻ hoàn toàn miễn phí. Nếu thích những khoảnh khắc này, bạn có thể mời ekip nhiếp ảnh gia một ly cà phê tiếp sức nhé!'}
           </p>
@@ -138,8 +138,8 @@ export function DonateModal({ isOpen, albumLabel, donate, onClose }: DonateModal
                   }}
                   className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#E94E24] text-white shadow-xs'
-                      : 'border border-[#E8E6DF] bg-[#FAF9F6] text-[#111418] hover:border-[#E94E24]/40 hover:bg-[#FFF1EC]'
+                      ? 'bg-[#C93B14] text-white shadow-xs'
+                      : 'border border-[#DFDCD3] bg-[#FAF9F6] text-[#111418] hover:border-[#C93B14]/40 hover:bg-[#FFF1EC]'
                   }`}
                 >
                   {opt.label}
@@ -149,10 +149,10 @@ export function DonateModal({ isOpen, albumLabel, donate, onClose }: DonateModal
           </div>
 
           {/* Mã VietQR */}
-          <div className="relative mx-auto flex min-h-[260px] w-full max-w-[270px] items-center justify-center overflow-hidden rounded-2xl border border-[#E8E6DF] bg-[#FAF9F6] p-2">
+          <div className="relative mx-auto flex min-h-[260px] w-full max-w-[270px] items-center justify-center overflow-hidden rounded-2xl border border-[#DFDCD3] bg-[#FAF9F6] p-2">
             {!imgLoaded && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#5A6270]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#E94E24]" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#4B5360]">
+                <Loader2 className="h-5 w-5 animate-spin text-[#C93B14]" />
                 <span>Đang tạo mã VietQR...</span>
               </div>
             )}
@@ -169,28 +169,28 @@ export function DonateModal({ isOpen, albumLabel, donate, onClose }: DonateModal
           </div>
 
           {/* Thông tin tài khoản */}
-          <div className="space-y-1.5 rounded-2xl border border-[#E8E6DF] bg-[#FAF9F6] px-3.5 py-3 text-xs">
+          <div className="space-y-1.5 rounded-2xl border border-[#DFDCD3] bg-[#FAF9F6] px-3.5 py-3 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#5A6270]">Ngân hàng</span>
+              <span className="text-[#4B5360]">Ngân hàng</span>
               <span className="font-bold text-[#111418]">{bankLabel}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#5A6270]">Số tài khoản</span>
+              <span className="text-[#4B5360]">Số tài khoản</span>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono font-extrabold text-[#111418]">{donate.account_no}</span>
                 <button
                   type="button"
                   onClick={handleCopyAccount}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E8E6DF] bg-white px-2 py-0.5 text-[11px] font-bold text-[#111418] hover:border-[#E94E24] hover:text-[#E94E24]"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#DFDCD3] bg-white px-2 py-0.5 text-[11px] font-bold text-[#111418] hover:border-[#C93B14] hover:text-[#C93B14]"
                 >
-                  {copied ? <Check className="h-3 w-3 text-[#0D9459]" /> : <Copy className="h-3 w-3" />}
+                  {copied ? <Check className="h-3 w-3 text-[#097947]" /> : <Copy className="h-3 w-3" />}
                   <span>{copied ? 'Đã copy' : 'Copy'}</span>
                 </button>
               </div>
             </div>
             {donate.account_name && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#5A6270]">Chủ tài khoản</span>
+                <span className="text-[#4B5360]">Chủ tài khoản</span>
                 <span className="font-bold uppercase text-[#111418]">{donate.account_name}</span>
               </div>
             )}
@@ -210,14 +210,14 @@ export function DonateModal({ isOpen, albumLabel, donate, onClose }: DonateModal
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl border border-[#E8E6DF] bg-white px-4 py-2.5 text-xs font-bold text-[#5A6270] hover:bg-[#F8F7F4]"
+              className="cursor-pointer rounded-xl border border-[#DFDCD3] bg-white px-4 py-2.5 text-xs font-bold text-[#4B5360] hover:bg-[#F8F7F4]"
             >
               Đóng
             </button>
           </div>
 
-          <p className="flex items-center justify-center gap-1 text-[11px] text-[#5A6270]">
-            <Heart className="h-3 w-3 fill-[#E94E24] text-[#E94E24]" />
+          <p className="flex items-center justify-center gap-1 text-[11px] text-[#4B5360]">
+            <Heart className="h-3 w-3 fill-[#E94E24] text-[#C93B14]" />
             <span>Cảm ơn bạn đã đồng hành cùng cộng đồng chạy bộ!</span>
           </p>
         </div>

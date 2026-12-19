@@ -84,8 +84,8 @@ function PhotoCard({
     <article
       className={`mb-3 break-inside-avoid overflow-hidden rounded-2xl border bg-white transition duration-200 sm:mb-4 ${
         isSelected
-          ? 'border-[#E94E24] ring-2 ring-[#E94E24]/80 shadow-[0_8px_22px_rgba(233,78,36,0.18)]'
-          : 'border-[#E8E6DF] shadow-[0_1px_3px_rgba(17,20,24,0.04)] hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(17,20,24,0.09)]'
+          ? 'border-[#C93B14] ring-2 ring-[#E94E24]/80 shadow-[0_8px_22px_rgba(233,78,36,0.18)]'
+          : 'border-[#DFDCD3] shadow-[0_1px_3px_rgba(17,20,24,0.04)] hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(17,20,24,0.09)]'
       }`}
     >
       <div className="group relative bg-[#EFECE4]">
@@ -102,7 +102,7 @@ function PhotoCard({
           {!loaded && !failed && <div className="skeleton-shimmer aspect-[3/4] w-full" />}
 
           {failed ? (
-            <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#EFECE4] p-4 text-center text-xs text-[#5A6270]">
+            <div className="flex aspect-[4/3] w-full items-center justify-center bg-[#EFECE4] p-4 text-center text-xs text-[#4B5360]">
               Không tải được ảnh xem trước. Bấm để tải ảnh gốc.
             </div>
           ) : (
@@ -149,7 +149,7 @@ function PhotoCard({
           {(item.match_type === 'both' || item.match_type === 'bib') && item.matched_bib && (
             <span
               className={`absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white shadow-sm backdrop-blur-sm ${
-                item.match_type === 'both' ? 'bg-[#E94E24]/95' : 'bg-amber-600/95'
+                item.match_type === 'both' ? 'bg-[#C93B14]/95' : 'bg-amber-600/95'
               }`}
             >
               BIB #{item.matched_bib}
@@ -161,7 +161,7 @@ function PhotoCard({
             <span
               className={`absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 shadow-sm transition ${
                 isSelected
-                  ? 'border-white bg-[#E94E24] text-white scale-105'
+                  ? 'border-white bg-[#C93B14] text-white scale-105'
                   : 'border-white/90 bg-black/40 text-transparent backdrop-blur-sm'
               }`}
             >
@@ -179,12 +179,12 @@ function PhotoCard({
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">
         <div className="min-w-0">
           {formattedTime ? (
-            <p className="flex items-center gap-1 truncate text-[11px] font-semibold tabular-nums text-[#5A6270]">
+            <p className="flex items-center gap-1 truncate text-[11px] font-semibold tabular-nums text-[#4B5360]">
               <Clock className="h-3 w-3 shrink-0" />
               <span>{formattedTime}</span>
             </p>
           ) : (
-            <p className="truncate text-[11px] font-semibold text-[#5A6270]">
+            <p className="truncate text-[11px] font-semibold text-[#4B5360]">
               {item.album_name || 'Ảnh giải chạy'}
             </p>
           )}
@@ -194,7 +194,7 @@ function PhotoCard({
           <button
             type="button"
             onClick={onOpen}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#E8E6DF] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#DFDCD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#111418] hover:bg-[#F1EFE9]"
           >
             <Maximize2 className="h-3 w-3" />
             <span>Xem</span>
@@ -206,7 +206,7 @@ function PhotoCard({
             onClick={handleWatermarkedDownload}
             title="Tải ảnh chất lượng cao có logo CLB"
             aria-label="Tải ảnh"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#B8330F] transition hover:bg-[#C93B14] hover:text-white disabled:cursor-wait disabled:opacity-60"
           >
             {downloading ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -223,7 +223,7 @@ function PhotoCard({
             onClick={() => onAfterDownload?.()}
             title="Tải ảnh gốc từ Google Drive"
             aria-label="Tải ảnh gốc"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#CC3D16] transition hover:bg-[#E94E24] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FFF1EC] px-2.5 py-1 text-[11px] font-bold text-[#B8330F] transition hover:bg-[#C93B14] hover:text-white"
           >
             <Download className="h-3 w-3" />
             <span>Gốc</span>
@@ -261,7 +261,7 @@ export function PhotoGrid({
         {heights.map((aspect, idx) => (
           <div
             key={idx}
-            className="mb-3 break-inside-avoid overflow-hidden rounded-2xl border border-[#E8E6DF] bg-white sm:mb-4"
+            className="mb-3 break-inside-avoid overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white sm:mb-4"
           >
             <div className={`skeleton-shimmer w-full ${aspect}`} />
             <div className="flex items-center justify-between p-3">

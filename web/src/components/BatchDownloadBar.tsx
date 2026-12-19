@@ -265,7 +265,7 @@ export function BatchDownloadBar({
               className={`rounded-full px-2.5 py-0.5 font-extrabold tabular-nums ${
                 isAtZipLimit
                   ? 'bg-amber-400/20 text-amber-300'
-                  : 'bg-[#E94E24] text-white'
+                  : 'bg-[#C93B14] text-white'
               }`}
             >
               {count} / {MAX_ZIP_PHOTOS} ảnh
@@ -318,7 +318,7 @@ export function BatchDownloadBar({
             type="button"
             disabled={count === 0 || zipSubmitting || Boolean(sharingProgress)}
             onClick={handleDownloadZip}
-            className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E94E24] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#CC3D16] disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+            className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C93B14] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#B8330F] disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
           >
             {zipSubmitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
